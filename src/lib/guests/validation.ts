@@ -95,6 +95,22 @@ export const updateFamilySchema = z.object({
   family_dropdown_question_1_answer: z.string().nullable().optional(),
 });
 
+// Names-only bulk edit (grid editor): carries just the names that changed
+const editedNameSchema = z.string().trim().min(1, 'Name is required');
+
+export const updateGuestNamesSchema = z.object({
+  families: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        name: editedNameSchema.optional(),
+        members: z.array(z.object({ id: z.string().uuid(), name: editedNameSchema })).optional(),
+      }),
+    )
+    .min(1)
+    .max(2000),
+});
+
 // Export types
 export type CreateFamilyInput = z.infer<typeof createFamilySchema>;
 export type UpdateFamilyInput = z.infer<typeof updateFamilySchema>;
