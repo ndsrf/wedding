@@ -8,6 +8,7 @@
 import * as XLSX from 'xlsx';
 import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/db/prisma';
+import { memberCreatedAt } from '@/lib/guests/ordering';
 import type { Language, MemberType, PaymentMode, Channel } from '@prisma/client';
 import { processPhoneNumber } from '@/lib/phone-utils';
 
@@ -613,10 +614,12 @@ export async function importGuestList(
           });
 
           // Create family members
-          for (const member of prepared.data.members) {
+          const batchStart = new Date();
+          for (const [memberIndex, member] of prepared.data.members.entries()) {
             await tx.familyMember.create({
               data: {
                 family_id: family.id,
+                created_at: memberCreatedAt(batchStart, memberIndex),
                 name: member.name,
                 type: member.type,
                 age: member.age,
