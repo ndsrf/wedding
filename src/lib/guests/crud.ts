@@ -6,6 +6,7 @@
 
 import { prisma } from '@/lib/db/prisma';
 import { logAuditEvent } from './audit';
+import { MEMBER_ORDER, memberCreatedAt } from './ordering';
 import {
   createFamilySchema,
   updateFamilySchema,
@@ -118,9 +119,11 @@ export async function createFamily(
 
     // Create family members if provided
     if (validatedInput.members && validatedInput.members.length > 0) {
+      const batchStart = new Date();
       await tx.familyMember.createMany({
-        data: validatedInput.members.map((member) => ({
+        data: validatedInput.members.map((member, index) => ({
           family_id: newFamily.id,
+          created_at: memberCreatedAt(batchStart, index),
           name: member.name,
           type: member.type,
           age: member.age || null,
@@ -142,7 +145,7 @@ export async function createFamily(
       // Fetch family with members
       const familyWithMembers = await tx.family.findUnique({
         where: { id: newFamily.id },
-        include: { members: true },
+        include: { members: { orderBy: MEMBER_ORDER } },
       });
 
       return familyWithMembers!;
@@ -164,7 +167,7 @@ export async function createFamily(
       where: { id: newFamily.id },
       include: {
         members: {
-          orderBy: { created_at: 'asc' },
+          orderBy: MEMBER_ORDER,
         },
         labels: {
           include: { label: true },
@@ -206,7 +209,7 @@ export async function getFamilyWithMembers(
     },
     include: {
       members: {
-        orderBy: { created_at: 'asc' },
+        orderBy: MEMBER_ORDER,
       },
       labels: {
         include: { label: true },
@@ -302,7 +305,8 @@ export async function updateFamily(
 
     // Handle member updates if provided
     if (validatedInput.members) {
-      for (const memberInput of validatedInput.members) {
+      const batchStart = new Date();
+      for (const [index, memberInput] of validatedInput.members.entries()) {
         if (memberInput._delete && memberInput.id) {
           // Delete member
           await tx.familyMember.delete({
@@ -347,6 +351,7 @@ export async function updateFamily(
           await tx.familyMember.create({
             data: {
               family_id: family_id,
+              created_at: memberCreatedAt(batchStart, index),
               name: memberInput.name!,
               type: memberInput.type!,
               age: memberInput.age || null,
@@ -384,7 +389,7 @@ export async function updateFamily(
       where: { id: family_id },
       include: {
         members: {
-          orderBy: { created_at: 'asc' },
+          orderBy: MEMBER_ORDER,
         },
         labels: {
           include: { label: true },

@@ -10,6 +10,8 @@
  * so any column beyond that length does not exist for that row.
  */
 
+import { compareNames } from './ordering';
+
 export interface GridFamily {
   id: string;
   name: string;
@@ -51,7 +53,7 @@ export function getColumnCount(families: GridFamily[]): number {
 
 /** Serialise a block of cells as tab-separated text, quoting like Excel does. */
 export function serializeClipboard(matrix: string[][]): string {
-  return matrix
+  const text = matrix
     .map((row) =>
       row
         .map((cell) =>
@@ -62,6 +64,9 @@ export function serializeClipboard(matrix: string[][]): string {
         .join('\t'),
     )
     .join('\n');
+  // Terminate multi-row (or blank) blocks as spreadsheets do: otherwise the parser
+  // would take the separator before an empty last row for the terminator and drop it
+  return matrix.length > 1 || text === '' ? `${text}\n` : text;
 }
 
 /** Matches a complete quoted field: quotes doubled inside, followed by a delimiter or the end. */
@@ -211,14 +216,13 @@ export function sortRowOrder(
   col: number,
   direction: SortDirection,
 ): string[] {
-  const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
   const sign = direction === 'asc' ? 1 : -1;
 
   return order.slice().sort((a, b) => {
     const left = (values[a][col] ?? '').trim();
     const right = (values[b][col] ?? '').trim();
     if (!left || !right) return Number(!left) - Number(!right);
-    return sign * collator.compare(left, right);
+    return sign * compareNames(left, right);
   });
 }
 

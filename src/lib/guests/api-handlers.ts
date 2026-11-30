@@ -24,6 +24,7 @@ import type { Prisma } from '@prisma/client';
 import { createFamily, getFamilyWithMembers, updateFamily, deleteFamily } from '@/lib/guests/crud';
 import { createFamilySchema, updateFamilySchema, updateGuestNamesSchema } from '@/lib/guests/validation';
 import { logAuditEvents } from '@/lib/guests/audit';
+import { MEMBER_ORDER, sortByName } from '@/lib/guests/ordering';
 import { revalidateRSVPPage } from '@/lib/cache/revalidate-rsvp';
 import { getCached, setCached, invalidateCache, invalidateCachePattern, CACHE_KEYS, CACHE_TTL } from '@/lib/cache/redis';
 import { exportGuestData, exportGuestDataSimplified } from '@/lib/excel/export';
@@ -315,10 +316,9 @@ export async function listGuestsHandler(
       const selectableClause: Prisma.FamilyWhereInput = { ...baseClause, AND: andClauses };
       const selectableFamilies = await prisma.family.findMany({
         where: selectableClause,
-        select: { id: true },
-        orderBy: { name: 'asc' },
+        select: { id: true, name: true },
       });
-      const result = { ids: selectableFamilies.map((f) => f.id), total: selectableFamilies.length };
+      const result = { ids: sortByName(selectableFamilies).map((f) => f.id), total: selectableFamilies.length };
       await setCached(cacheKey, result, CACHE_TTL.GUEST_IDS);
       return NextResponse.json({ success: true, data: result }, { status: 200 });
     }
@@ -334,15 +334,19 @@ export async function listGuestsHandler(
       return NextResponse.json(response, { status: 200 });
     }
 
-    const [total, families, weddingAdmins] = await Promise.all([
-      prisma.family.count({ where: whereClause }),
+    // Order every match by name before paginating (see sortByName), then load that page
+    const matches = await prisma.family.findMany({
+      where: whereClause,
+      select: { id: true, name: true },
+    });
+    const total = matches.length;
+    const pageIds = sortByName(matches).slice(skip, skip + limit).map((f) => f.id);
+
+    const [pageFamilies, weddingAdmins] = await Promise.all([
       prisma.family.findMany({
-        where: whereClause,
-        skip,
-        take: limit,
-        orderBy: { name: 'asc' },
+        where: { id: { in: pageIds } },
         include: {
-          members: true,
+          members: { orderBy: MEMBER_ORDER },
           gifts: { select: { status: true, amount: true } },
           tracking_events: {
             where: { event_type: 'INVITATION_SENT' },
@@ -360,6 +364,9 @@ export async function listGuestsHandler(
       }),
     ]);
     const adminMap = new Map(weddingAdmins.map((a) => [a.id, a]));
+    const familiesById = new Map(pageFamilies.map((f) => [f.id, f]));
+    // A family deleted between both queries is simply left out
+    const families = pageIds.flatMap((id) => familiesById.get(id) ?? []);
 
     const familiesWithStatus = families.map((family) => {
       const hasRsvp = family.members.some((m) => m.attending !== null);
@@ -700,19 +707,14 @@ export async function listGuestNamesHandler(weddingId: string): Promise<NextResp
   try {
     const families = await prisma.family.findMany({
       where: { wedding_id: weddingId },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
         name: true,
-        members: {
-          // id breaks ties: members created together share the same created_at
-          orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
-          select: { id: true, name: true },
-        },
+        members: { orderBy: MEMBER_ORDER, select: { id: true, name: true } },
       },
     });
 
-    const response: APIResponse = { success: true, data: { families } };
+    const response: APIResponse = { success: true, data: { families: sortByName(families) } };
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
     return handleGuestApiError(error, { operation: 'fetch guest names' });

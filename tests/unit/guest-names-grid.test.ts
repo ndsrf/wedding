@@ -69,6 +69,20 @@ describe('clipboard', () => {
     expect(parseClipboard(serializeClipboard(matrix))).toEqual(matrix);
   });
 
+  it.each([
+    [[[''], ['Blas'], ['']]],
+    [[['Ana'], ['']]],
+    [[[''], ['']]],
+    [[['']]],
+    [[['Ana', ''], ['', '']]],
+  ])('keeps empty trailing cells when copying within the grid: %j', (matrix) => {
+    expect(parseClipboard(serializeClipboard(matrix))).toEqual(matrix);
+  });
+
+  it('copies a single value without a line break', () => {
+    expect(serializeClipboard([['Ana']])).toBe('Ana');
+  });
+
   it('returns nothing for empty text', () => {
     expect(parseClipboard('')).toEqual([]);
   });
@@ -115,6 +129,16 @@ describe('grid operations', () => {
     expect(cleared.a).toEqual(['Zapata', '', '']);
     expect(cleared.b).toEqual(['Álvarez', '']);
     expect(cleared.c).toBe(values.c);
+  });
+
+  it('keeps accented and plain spellings of a name together', () => {
+    const named = buildGridValues(
+      ['Angela Ruiz', 'Berta', 'Ángela Díaz', 'Zoe', 'angela Sanz'].map((name, i) => ({
+        id: String(i), name, members: [],
+      })),
+    );
+
+    expect(sortRowOrder(named, ['0', '1', '2', '3', '4'], 0, 'asc')).toEqual(['2', '0', '4', '1', '3']);
   });
 
   it('sorts ignoring accents and leaves empty cells last in both directions', () => {

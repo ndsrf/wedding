@@ -240,6 +240,8 @@ export function NamesGridModal({ endpoint, onClose, onSaved }: NamesGridModalPro
     setUndoStack((stack) => stack.slice(0, -1));
     setEditing(false);
     setSkipped(0);
+    // A new selection object returns focus from the undo button to the grid
+    setSelection((current) => current && { ...current });
   };
 
   const scrollToCell = ({ row, col }: Cell) => {
