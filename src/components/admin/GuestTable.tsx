@@ -358,7 +358,7 @@ export function GuestTable({
                           </svg>
                         </button>
                       )}
-                      {onSendReminder && guest.rsvp_status !== 'submitted' && (
+                      {onSendReminder && (guest.rsvp_status !== 'submitted' || guest.invitation_sent) && (
                         <button
                           onClick={() => onSendReminder(guest.id)}
                           className="p-1 text-blue-600 hover:text-blue-900 hover:bg-blue-50 rounded"
@@ -571,7 +571,7 @@ export function GuestTable({
                             </svg>
                           </button>
                         )}
-                        {onSendReminder && guest.rsvp_status !== 'submitted' && (
+                        {onSendReminder && (guest.rsvp_status !== 'submitted' || guest.invitation_sent) && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();

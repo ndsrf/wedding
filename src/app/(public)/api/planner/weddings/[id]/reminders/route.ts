@@ -176,18 +176,6 @@ export async function POST(
       return NextResponse.json(response, { status: 404 });
     }
 
-    // Check if RSVP cutoff has passed
-    if (new Date() > new Date(wedding.rsvp_cutoff_date)) {
-      const response: APIResponse = {
-        success: false,
-        error: {
-          code: API_ERROR_CODES.RSVP_CUTOFF_PASSED,
-          message: 'RSVP cutoff date has passed',
-        },
-      };
-      return NextResponse.json(response, { status: 400 });
-    }
-
     // Find families - filter by family_ids if provided, otherwise get all without RSVP response
     const familiesWithoutRsvp = await prisma.family.findMany({
       where: {
