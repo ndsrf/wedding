@@ -7,6 +7,7 @@
 
 import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/db/prisma';
+import { MEMBER_ORDER, sortByName } from '@/lib/guests/ordering';
 import type { Language, Channel } from '@prisma/client';
 
 // ============================================================================
@@ -70,9 +71,7 @@ async function fetchGuestData(wedding_id: string): Promise<FamilyExportData[]> {
       },
       include: {
         members: {
-          orderBy: {
-            created_at: 'asc',
-          },
+          orderBy: MEMBER_ORDER,
         },
         gifts: {
           orderBy: {
@@ -80,9 +79,6 @@ async function fetchGuestData(wedding_id: string): Promise<FamilyExportData[]> {
           },
           take: 1,
         },
-      },
-      orderBy: {
-        name: 'asc',
       },
     }),
     prisma.weddingAdmin.findMany({
@@ -93,7 +89,7 @@ async function fetchGuestData(wedding_id: string): Promise<FamilyExportData[]> {
 
   const adminMap = new Map(weddingAdmins.map((a) => [a.id, a.name || a.email]));
 
-  return families.map((family) => {
+  return sortByName(families).map((family) => {
     // Calculate RSVP status
     const attendingMembers = family.members.filter((m) => m.attending === true);
     const notAttendingMembers = family.members.filter((m) => m.attending === false);

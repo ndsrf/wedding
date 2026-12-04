@@ -84,7 +84,7 @@
     "lucide-react": "^1.0.0",
     "mammoth": "^1.11.0",
     "mime": "^4.1.0",
-    "next": "^15.1.6",
+    "next": "^15.5.29",
     "next-auth": "^5.0.0-beta.30",
     "next-intl": "^4.7.0",
     "node-sql-parser": "^5.4.0",
@@ -104,7 +104,7 @@
     "winston": "^3.18.0",
     "xlsx": "^0.18.5",
     "y-protocols": "^1.0.7",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.0.0",
@@ -144,7 +144,12 @@
     "@opentelemetry/resources": "^2.0.0",
     "hono": "^4.12.7",
     "https-proxy-agent": "^5.0.0",
-    "follow-redirects": "^1.16.0",
+    "follow-redirects": "^1.16.3",
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    },
+    "glob@^13": "^14.0.7",
+    "minimatch@^10": "^11.0.5",
     "protobufjs": ">=7.5.5",
     "serialize-javascript": "^7.0.4",
     "test-exclude": "^8.0.0",
