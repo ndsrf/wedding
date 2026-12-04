@@ -1265,9 +1265,9 @@ const WHATSAPP_FALLBACK_MESSAGES: Record<string, {
  * GET …/guests/:id/whatsapp-text  — Get the WhatsApp message text for a family.
  * Returns the text that mirrors what the visible action button would send:
  *   - SAVE_THE_DATE  if save-the-date is enabled and not yet sent and no invitation sent
- *   - CONFIRMATION   if RSVP already submitted
- *   - INVITATION     if no invitation has been sent yet
- *   - REMINDER       if invitation already sent and RSVP pending
+ *   - REMINDER       if invitation already sent (whether RSVP is pending or confirmed)
+ *   - CONFIRMATION   if RSVP submitted without an invitation having been sent
+ *   - INVITATION     if no invitation has been sent yet and RSVP is pending
  */
 export async function getGuestWhatsAppTextHandler(
   familyId: string,
@@ -1324,12 +1324,12 @@ export async function getGuestWhatsAppTextHandler(
     let templateType: 'SAVE_THE_DATE' | 'INVITATION' | 'REMINDER' | 'CONFIRMATION';
     if (wedding.save_the_date_enabled && !family.save_the_date_sent && !invitationSent) {
       templateType = 'SAVE_THE_DATE';
+    } else if (invitationSent) {
+      templateType = 'REMINDER';
     } else if (hasRsvp) {
       templateType = 'CONFIRMATION';
-    } else if (!invitationSent) {
-      templateType = 'INVITATION';
     } else {
-      templateType = 'REMINDER';
+      templateType = 'INVITATION';
     }
 
     const language = family.preferred_language;
@@ -1353,8 +1353,7 @@ export async function getGuestWhatsAppTextHandler(
 
     const specificTemplate = await getTemplateForSending(weddingId, templateType, language, 'WHATSAPP');
 
-    // For CONFIRMATION, only use the specific template — a reminder asking the guest
-    // to RSVP would be wrong once they have already confirmed.
+    // For CONFIRMATION (when no invitation has been sent), only use the specific template.
     if (!specificTemplate && templateType === 'CONFIRMATION') {
       const body: APIResponse = { success: false, error: { code: API_ERROR_CODES.NOT_FOUND, message: 'No confirmation template configured' } };
       return NextResponse.json(body, { status: 404 });
