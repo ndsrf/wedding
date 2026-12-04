@@ -1325,12 +1325,6 @@ export async function getGuestWhatsAppTextHandler(
     // and the invitation-vs-reminder distinction (invitationSent).
     const invitationSent = family.tracking_events.length > 0;
     const hasRsvp = family.members.some(m => m.attending !== null);
-
-    // Everyone declined: nothing to send (the UI hides the button in this case).
-    if (hasRsvp && !family.members.some(m => m.attending === true)) {
-      const body: APIResponse = { success: false, error: { code: API_ERROR_CODES.NOT_FOUND, message: 'All family members declined; no message to send' } };
-      return NextResponse.json(body, { status: 404 });
-    }
     const wedding = family.wedding!;
 
     // Determine template type with the same priority as button visibility
