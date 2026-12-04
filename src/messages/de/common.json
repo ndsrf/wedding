@@ -2116,7 +2116,11 @@
         "sms": "📱 SMS"
       },
       "placeholders": {
-        "title": "Verfügbare Platzhalter"
+        "title": "Verfügbare Platzhalter",
+        "rsvpAnswersTitle": "RSVP-Antworten",
+        "rsvpAnswersNote": "Nur in E-Mails, SMS und WhatsApp-Links/Zwischenablage (nicht in WhatsApp-Business-Vorlagen). Unbeantwortete Fragen zeigen „Keine Antwort“.",
+        "transportationFallback": "Transport",
+        "perGuest": "eine Antwort pro teilnehmendem Gast"
       },
       "editor": {
         "channelInfo": "Bearbeite <strong>{channel}</strong>-Vorlage",

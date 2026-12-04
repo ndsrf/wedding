@@ -22,6 +22,11 @@ interface GuestWithStatus extends FamilyWithMembers {
   labels?: GuestLabel[];
 }
 
+/** RSVP submitted and nobody is attending — no message (confirmation) should be sent. */
+function allDeclined(guest: GuestWithStatus): boolean {
+  return guest.rsvp_status === 'submitted' && guest.attending_count === 0;
+}
+
 interface GuestTableProps {
   guests: GuestWithStatus[];
   onEdit?: (guestId: string) => void;
@@ -370,7 +375,7 @@ export function GuestTable({
                           )}
                         </button>
                       )}
-                      {onCopyWhatsAppText && guest.channel_preference === 'WHATSAPP' && (
+                      {onCopyWhatsAppText && guest.channel_preference === 'WHATSAPP' && !allDeclined(guest) && (
                         <button
                           onClick={() => handleCopyWhatsAppText(guest.id)}
                           disabled={copyingWaIds.has(guest.id)}
@@ -586,7 +591,7 @@ export function GuestTable({
                             )}
                           </button>
                         )}
-                        {onCopyWhatsAppText && guest.channel_preference === 'WHATSAPP' && (
+                        {onCopyWhatsAppText && guest.channel_preference === 'WHATSAPP' && !allDeclined(guest) && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();

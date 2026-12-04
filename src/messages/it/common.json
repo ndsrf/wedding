@@ -2116,7 +2116,11 @@
         "sms": "📱 SMS"
       },
       "placeholders": {
-        "title": "Variabili Disponibili"
+        "title": "Variabili Disponibili",
+        "rsvpAnswersTitle": "Risposte RSVP",
+        "rsvpAnswersNote": "Mostrate solo in email, SMS e link/appunti WhatsApp (non nei modelli WhatsApp Business). Le domande senza risposta mostrano \"Nessuna risposta\".",
+        "transportationFallback": "Trasporto",
+        "perGuest": "una risposta per ogni ospite presente"
       },
       "editor": {
         "channelInfo": "Modifica modello <strong>{channel}</strong>",

@@ -2479,7 +2479,11 @@
         "sms": "📱 SMS"
       },
       "placeholders": {
-        "title": "Available Placeholders"
+        "title": "Available Placeholders",
+        "rsvpAnswersTitle": "RSVP answers",
+        "rsvpAnswersNote": "Only rendered in email, SMS and WhatsApp links/clipboard messages (not WhatsApp Business templates). Unanswered questions show \"No answer\".",
+        "transportationFallback": "Transportation",
+        "perGuest": "one answer per attending guest"
       },
       "editor": {
         "channelInfo": "Editing <strong>{channel}</strong> template",

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { getWeddingDisplayLocation } from "@/lib/wedding-utils";
 import {
   renderTemplate,
+  buildQuestionVariables,
   type TemplateVariables,
 } from "@/lib/templates";
 import { getTemplateForSending } from "@/lib/templates/crud";
@@ -113,6 +114,7 @@ export async function sendConfirmation(
       magicLink: `${process.env.APP_URL || "http://localhost:3000"}/rsvp/${family.magic_token}`,
       rsvpCutoffDate,
       ...(family.reference_code && { referenceCode: family.reference_code }),
+      ...buildQuestionVariables(family.wedding, family, familyLanguage),
     };
 
     // Render template

@@ -31,7 +31,13 @@ import { importVCF } from '@/lib/vcf/import';
 import { validateVCF } from '@/lib/vcf/parser';
 import { generateTemplate } from '@/lib/excel/templates';
 import { getShortUrlPath } from '@/lib/short-url';
-import { renderTemplate } from '@/lib/templates';
+import {
+  renderTemplate,
+  buildQuestionVariables,
+  supportsQuestionVariables,
+  WEDDING_QUESTION_CONFIG_SELECT,
+  FAMILY_QUESTION_ANSWERS_SELECT,
+} from '@/lib/templates';
 import { getTemplateForSending } from '@/lib/templates/crud';
 import { formatDateByLanguage } from '@/lib/date-formatter';
 import type { Language as I18nLanguage } from '@/lib/i18n/config';
@@ -1162,7 +1168,7 @@ export async function getGuestWhatsAppTextHandler(
         preferred_language: true,
         reference_code: true,
         save_the_date_sent: true,
-        members: { select: { attending: true } },
+        ...FAMILY_QUESTION_ANSWERS_SELECT,
         // Only look for INVITATION_SENT — REMINDER_SENT can only exist after it,
         // so a single take:1 on this event type is both deterministic and sufficient.
         tracking_events: {
@@ -1178,6 +1184,7 @@ export async function getGuestWhatsAppTextHandler(
             location: true,
             rsvp_cutoff_date: true,
             save_the_date_enabled: true,
+            ...WEDDING_QUESTION_CONFIG_SELECT,
           },
         },
       },
@@ -1197,6 +1204,12 @@ export async function getGuestWhatsAppTextHandler(
     // and the invitation-vs-reminder distinction (invitationSent).
     const invitationSent = family.tracking_events.length > 0;
     const hasRsvp = family.members.some(m => m.attending !== null);
+
+    // Everyone declined: nothing to send (the UI hides the button in this case).
+    if (hasRsvp && !family.members.some(m => m.attending === true)) {
+      const body: APIResponse = { success: false, error: { code: API_ERROR_CODES.NOT_FOUND, message: 'All family members declined; no message to send' } };
+      return NextResponse.json(body, { status: 404 });
+    }
     const wedding = family.wedding!;
 
     // Determine template type with the same priority as button visibility
@@ -1245,7 +1258,10 @@ export async function getGuestWhatsAppTextHandler(
 
     let text: string;
     if (template) {
-      text = renderTemplate(template.body, variables);
+      const templateVariables = supportsQuestionVariables(template.type)
+        ? { ...variables, ...buildQuestionVariables(wedding, family, languageLower) }
+        : variables;
+      text = renderTemplate(template.body, templateVariables);
     } else {
       const messages = WHATSAPP_FALLBACK_MESSAGES[languageLower] ?? WHATSAPP_FALLBACK_MESSAGES['es'];
       text = `${messages.greeting(family.name)}\n\n${messages.body(wedding.couple_names, weddingDate, cutoffDate)}\n\n${messages.cta}: ${magicLink}`;

@@ -42,3 +42,19 @@ export {
   mapToWhatsAppVariables,
   getWhatsAppVariableMappingDisplay,
 } from "./whatsapp-mapper";
+
+// RSVP question variables
+export {
+  getQuestionPlaceholders,
+  buildQuestionVariables,
+  buildSampleQuestionVariables,
+  supportsQuestionVariables,
+  QUESTION_VARIABLE_KEYS,
+  QUESTION_VARIABLE_TEMPLATE_TYPES,
+  WEDDING_QUESTION_CONFIG_SELECT,
+  FAMILY_QUESTION_ANSWERS_SELECT,
+  MEMBER_QUESTION_ANSWERS_SELECT,
+  type QuestionPlaceholder,
+  type WeddingQuestionConfig,
+  type FamilyQuestionAnswers,
+} from "./question-variables";

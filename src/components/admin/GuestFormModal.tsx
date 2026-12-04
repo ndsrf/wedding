@@ -10,6 +10,13 @@ import React, { useState, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { FamilyMemberForm, type FamilyMemberFormData } from './FamilyMemberForm';
 import type { Language, Channel, GuestLabel } from '@/types/models';
+import {
+  resolveLabel,
+  resolveOptions,
+  parseOption,
+  type LocalizedText,
+  type LocalizedOptions,
+} from '@/lib/rsvp-questions/localized';
 
 interface GuestFormData {
   name: string;
@@ -53,8 +60,6 @@ interface GuestFormData {
   family_dropdown_question_1_answer?: string | null;
 }
 
-type LocalizedText = Record<string, string> | string | null;
-type LocalizedOptions = Record<string, string[]> | null;
 
 export interface WeddingQuestionConfig {
   save_the_date_enabled: boolean;
@@ -133,22 +138,6 @@ const defaultFormData: GuestFormData = {
   extra_info_3_value: null,
   family_dropdown_question_1_answer: null,
 };
-
-function resolveLabel(map: LocalizedText, locale: string): string {
-  if (!map) return '';
-  if (typeof map === 'string') return map;
-  return map[locale] || map['en'] || map['es'] || '';
-}
-
-function resolveOptions(map: LocalizedOptions, locale: string): string[] {
-  if (!map) return [];
-  return map[locale] || map['en'] || map['es'] || [];
-}
-
-function parseOption(raw: string): { label: string; value: string } {
-  const idx = raw.indexOf('||');
-  return idx === -1 ? { label: raw, value: raw } : { label: raw.slice(0, idx), value: raw.slice(idx + 2) };
-}
 
 export function GuestFormModal({
   isOpen,

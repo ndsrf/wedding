@@ -7,14 +7,14 @@
 import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/db/prisma';
 import type { ExportFormat } from '@/lib/excel/export';
+import { resolveLabel as resolveLocalizedLabel } from '@/lib/rsvp-questions/localized';
 
 // ============================================================================
 // HELPERS
 // ============================================================================
 
 function resolveLabel(json: unknown, locale = 'en'): string {
-  const map = json as Record<string, string> | null;
-  return map?.[locale] || map?.['en'] || map?.['es'] || '';
+  return resolveLocalizedLabel(json, locale);
 }
 
 // ============================================================================

@@ -8,6 +8,8 @@ import { requireRole } from "@/lib/auth/middleware";
 import {
   renderTemplate,
   validatePreviewTemplate,
+  buildSampleQuestionVariables,
+  supportsQuestionVariables,
 } from "@/lib/templates";
 import {
   getTemplateById,
@@ -72,6 +74,7 @@ export async function POST(
 
     // Determine which template to preview
     let templateContent: { subject: string; body: string; image_url: string | null; channel: string } | null = null;
+    let templateType: string | undefined = type;
 
     if (template_id) {
       // Preview existing template by ID
@@ -94,6 +97,7 @@ export async function POST(
         image_url: template.image_url,
         channel: template.channel
       };
+      templateType = template.type;
     } else if (type && language && channel) {
       // Preview template by type/language/channel
       const template = await getTemplateForSending(
@@ -114,6 +118,7 @@ export async function POST(
         image_url: template.image_url,
         channel: template.channel
       };
+      templateType = template.type;
     } else if (subject || bodyText) {
       // Preview custom template content (for editing)
       templateContent = {
@@ -155,6 +160,9 @@ export async function POST(
       referenceCode: sampleData?.referenceCode || "REF-12345-67890",
       tastingParticipantName: sampleData?.tastingParticipantName || "Juan",
       tastingLink: sampleData?.tastingLink || "https://wedding.com/tasting/xyz",
+      ...(templateType && supportsQuestionVariables(templateType)
+        ? buildSampleQuestionVariables(wedding, dateLanguage)
+        : {}),
     };
 
     // Render template

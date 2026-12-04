@@ -17,7 +17,12 @@ import { prisma } from '@/lib/db/prisma';
 import { requireRole } from '@/lib/auth/middleware';
 import { sendRSVPReminder, sendDynamicEmail } from '@/lib/email/resend';
 import { sendDynamicMessage, MessageType } from '@/lib/sms/twilio';
-import { renderTemplate } from '@/lib/templates';
+import {
+  renderTemplate,
+  buildQuestionVariables,
+  WEDDING_QUESTION_CONFIG_SELECT,
+  MEMBER_QUESTION_ANSWERS_SELECT,
+} from '@/lib/templates';
 import { getTemplateForSending } from '@/lib/templates/crud';
 import { sendInvitation } from '@/lib/notifications/invitation';
 import { invalidateStatsForWedding } from '@/lib/guests/api-handlers';
@@ -118,6 +123,7 @@ export async function POST(request: NextRequest) {
         rsvp_cutoff_date: true,
         default_language: true,
         whatsapp_mode: true,
+        ...WEDDING_QUESTION_CONFIG_SELECT,
       },
     });
 
@@ -152,9 +158,8 @@ export async function POST(request: NextRequest) {
       },
       include: {
         members: {
-          select: {
-            attending: true,
-          },
+          select: MEMBER_QUESTION_ANSWERS_SELECT,
+          orderBy: { created_at: 'asc' },
         },
       },
     });
@@ -249,6 +254,7 @@ export async function POST(request: NextRequest) {
               location: wedding.location || '',
               magicLink,
               rsvpCutoffDate: cutoffDate,
+              ...buildQuestionVariables(wedding, family, language),
             };
 
             const renderedSubject = renderTemplate(template.subject, variables);
@@ -410,6 +416,7 @@ export async function POST(request: NextRequest) {
               location: wedding.location || '',
               magicLink,
               rsvpCutoffDate: cutoffDate,
+              ...buildQuestionVariables(wedding, family, language),
             };
             renderedBody = renderTemplate(template.body, variables);
           } else {
