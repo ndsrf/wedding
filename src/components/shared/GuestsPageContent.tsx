@@ -539,7 +539,7 @@ export function GuestsPageContent({
         preferred_language: guest.preferred_language,
         channel_preference: guest.channel_preference,
       });
-      setReminderMode(guest.invitation_sent ? 'reminder' : 'invite');
+      setReminderMode(guest.invitation_sent || guest.rsvp_status === 'submitted' ? 'reminder' : 'invite');
       setIsReminderModalOpen(true);
     }
   };

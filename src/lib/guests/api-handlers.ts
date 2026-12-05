@@ -1270,10 +1270,9 @@ const WHATSAPP_FALLBACK_MESSAGES: Record<string, {
 /**
  * GET …/guests/:id/whatsapp-text  — Get the WhatsApp message text for a family.
  * Returns the text that mirrors what the visible action button would send:
- *   - SAVE_THE_DATE  if save-the-date is enabled and not yet sent and no invitation sent
- *   - REMINDER       if invitation already sent (whether RSVP is pending or confirmed)
- *   - CONFIRMATION   if RSVP submitted without an invitation having been sent
- *   - INVITATION     if no invitation has been sent yet and RSVP is pending
+ *   - REMINDER       if invitation already sent or RSVP already submitted
+ *   - SAVE_THE_DATE  otherwise, if save-the-date is enabled and not yet sent
+ *   - INVITATION     otherwise
  */
 export async function getGuestWhatsAppTextHandler(
   familyId: string,
@@ -1290,8 +1289,7 @@ export async function getGuestWhatsAppTextHandler(
         reference_code: true,
         save_the_date_sent: true,
         ...FAMILY_QUESTION_ANSWERS_SELECT,
-        // Only look for INVITATION_SENT — REMINDER_SENT can only exist after it,
-        // so a single take:1 on this event type is both deterministic and sufficient.
+        // Only INVITATION_SENT matters here; one row is enough to know it happened.
         tracking_events: {
           where: { event_type: 'INVITATION_SENT' },
           select: { id: true },
@@ -1319,22 +1317,16 @@ export async function getGuestWhatsAppTextHandler(
       return NextResponse.json(body, { status: 404 });
     }
 
-    // Mirror the same state flags used by the GuestTable button visibility.
-    // REMINDER_SENT can only be created after INVITATION_SENT, so checking
-    // INVITATION_SENT is sufficient for both the save-the-date guard (anySent)
-    // and the invitation-vs-reminder distinction (invitationSent).
+    // Mirror the same state flags used by the GuestTable send button.
     const invitationSent = family.tracking_events.length > 0;
     const hasRsvp = family.members.some(m => m.attending !== null);
     const wedding = family.wedding!;
 
-    // Determine template type with the same priority as button visibility
-    let templateType: 'SAVE_THE_DATE' | 'INVITATION' | 'REMINDER' | 'CONFIRMATION';
-    if (wedding.save_the_date_enabled && !family.save_the_date_sent && !invitationSent) {
-      templateType = 'SAVE_THE_DATE';
-    } else if (invitationSent) {
+    let templateType: 'SAVE_THE_DATE' | 'INVITATION' | 'REMINDER';
+    if (invitationSent || hasRsvp) {
       templateType = 'REMINDER';
-    } else if (hasRsvp) {
-      templateType = 'CONFIRMATION';
+    } else if (wedding.save_the_date_enabled && !family.save_the_date_sent) {
+      templateType = 'SAVE_THE_DATE';
     } else {
       templateType = 'INVITATION';
     }
@@ -1360,13 +1352,7 @@ export async function getGuestWhatsAppTextHandler(
 
     const specificTemplate = await getTemplateForSending(weddingId, templateType, language, 'WHATSAPP');
 
-    // For CONFIRMATION (when no invitation has been sent), only use the specific template.
-    if (!specificTemplate && templateType === 'CONFIRMATION') {
-      const body: APIResponse = { success: false, error: { code: API_ERROR_CODES.NOT_FOUND, message: 'No confirmation template configured' } };
-      return NextResponse.json(body, { status: 404 });
-    }
-
-    // For other types fall back to the REMINDER template, then to hardcoded text.
+    // Fall back to the REMINDER template, then to hardcoded text.
     const template = specificTemplate ??
       (templateType !== 'REMINDER' ? await getTemplateForSending(weddingId, 'REMINDER', language, 'WHATSAPP') : null);
 

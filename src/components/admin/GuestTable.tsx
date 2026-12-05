@@ -22,6 +22,11 @@ interface GuestWithStatus extends FamilyWithMembers {
   labels?: GuestLabel[];
 }
 
+/** The send action is a reminder (not an invitation) once invited or already replied. */
+function isReminder(guest: GuestWithStatus): boolean {
+  return guest.invitation_sent || guest.rsvp_status === 'submitted';
+}
+
 interface GuestTableProps {
   guests: GuestWithStatus[];
   onEdit?: (guestId: string) => void;
@@ -353,13 +358,13 @@ export function GuestTable({
                           </svg>
                         </button>
                       )}
-                      {onSendReminder && (guest.rsvp_status !== 'submitted' || guest.invitation_sent) && (
+                      {onSendReminder && (
                         <button
                           onClick={() => onSendReminder(guest.id)}
                           className="p-1 text-blue-600 hover:text-blue-900 hover:bg-blue-50 rounded"
-                          title={guest.invitation_sent ? t('admin.reminders.sendReminder') : t('admin.reminders.sendInvite')}
+                          title={isReminder(guest) ? t('admin.reminders.sendReminder') : t('admin.reminders.sendInvite')}
                         >
-                          {guest.invitation_sent ? (
+                          {isReminder(guest) ? (
                             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                             </svg>
@@ -566,16 +571,16 @@ export function GuestTable({
                             </svg>
                           </button>
                         )}
-                        {onSendReminder && (guest.rsvp_status !== 'submitted' || guest.invitation_sent) && (
+                        {onSendReminder && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
                               onSendReminder(guest.id);
                             }}
                             className="p-2 text-blue-600 hover:text-blue-900 hover:bg-blue-50 rounded"
-                            title={guest.invitation_sent ? t('admin.reminders.sendReminder') : t('admin.reminders.sendInvite')}
+                            title={isReminder(guest) ? t('admin.reminders.sendReminder') : t('admin.reminders.sendInvite')}
                           >
-                            {guest.invitation_sent ? (
+                            {isReminder(guest) ? (
                               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                               </svg>

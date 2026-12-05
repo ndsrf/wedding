@@ -201,7 +201,10 @@ export async function POST(request: NextRequest) {
         let result;
         let isInvitation = false;
 
-        if (!invitationSent) {
+        // Families who already replied get a reminder even without a recorded invitation
+        const hasReplied = family.members.some((member) => member.attending !== null);
+
+        if (!invitationSent && !hasReplied) {
           // No invitation sent yet, send invitation email
           console.log('[REMINDER DEBUG] No invitation sent yet for', family.name, ', sending invitation');
           isInvitation = true;
@@ -360,7 +363,10 @@ export async function POST(request: NextRequest) {
         let result;
         let isInvitation = false;
 
-        if (!invitationSent) {
+        // Families who already replied get a reminder even without a recorded invitation
+        const hasReplied = family.members.some((member) => member.attending !== null);
+
+        if (!invitationSent && !hasReplied) {
           // No invitation sent yet, send invitation
           console.log('[REMINDER DEBUG] No invitation sent yet for', family.name, ', sending invitation');
           isInvitation = true;

@@ -65,7 +65,7 @@ describe('getGuestWhatsAppTextHandler', () => {
     expect(json).toEqual({ success: true, data: { text: 'Reminder for García' } });
   });
 
-  it('uses CONFIRMATION template for a confirmed guest when no invitation has been sent', async () => {
+  it('uses REMINDER template for a replied guest when no invitation has been sent', async () => {
     (prisma.family.findUnique as jest.Mock).mockResolvedValue({
       id: 'fam-2',
       wedding_id: 'wed-1',
@@ -78,15 +78,15 @@ describe('getGuestWhatsAppTextHandler', () => {
       wedding: baseWedding,
     });
     (getTemplateForSending as jest.Mock).mockResolvedValue({
-      body: 'Confirmation for {{familyName}}',
+      body: 'Reminder for {{familyName}}',
     });
 
     const res = await getGuestWhatsAppTextHandler('fam-2', 'wed-1');
     const json = await res.json();
 
     expect(res.status).toBe(200);
-    expect(getTemplateForSending).toHaveBeenCalledWith('wed-1', 'CONFIRMATION', 'EN', 'WHATSAPP');
-    expect(json).toEqual({ success: true, data: { text: 'Confirmation for López' } });
+    expect(getTemplateForSending).toHaveBeenCalledWith('wed-1', 'REMINDER', 'EN', 'WHATSAPP');
+    expect(json).toEqual({ success: true, data: { text: 'Reminder for López' } });
   });
 
   it('falls back to hardcoded reminder text for a confirmed guest when no REMINDER template is configured', async () => {
