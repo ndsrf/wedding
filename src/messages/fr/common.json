@@ -2136,7 +2136,10 @@
       "placeholders": {
         "title": "Variables Disponibles",
         "rsvpAnswersTitle": "Réponses RSVP",
-        "rsvpAnswersNote": "Uniquement dans les e-mails, SMS et liens/presse-papiers WhatsApp (pas dans les modèles WhatsApp Business). Les questions sans réponse affichent « Pas de réponse ».",
+        "rsvpAnswersNote": "Uniquement dans les e-mails, SMS et liens/presse-papiers WhatsApp (pas dans les modèles WhatsApp Business). Les questions sans réponse affichent « Pas de réponse » ; les champs régime ou accessibilité vides affichent « Aucune ».",
+        "dietaryRestrictionsFallback": "Restrictions alimentaires",
+        "accessibilityNeedsFallback": "Besoins d’accessibilité",
+        "attendingNamesFallback": "Noms des invités présents",
         "transportationFallback": "Transport",
         "perGuest": "une réponse par invité présent"
       },

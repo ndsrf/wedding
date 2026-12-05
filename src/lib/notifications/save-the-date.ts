@@ -139,7 +139,7 @@ export async function sendSaveTheDate(
       location: getWeddingDisplayLocation(family.wedding) ?? '',
       magicLink: `${baseUrl}${shortPath}`,
       rsvpCutoffDate,
-      ...(family.reference_code && { referenceCode: family.reference_code }),
+      referenceCode: family.reference_code ?? "",
     };
 
     // Render template

@@ -13,6 +13,10 @@ import {
 } from "@/lib/templates/question-variables";
 import { renderTemplate } from "@/lib/templates/renderer";
 
+/** Placeholders without attendingNames, which is offered for every wedding */
+const questionsOnly = (w: WeddingQuestionConfig, language: string) =>
+  getQuestionPlaceholders(w, language).filter((p) => p.key !== "attendingNames");
+
 function config(overrides: Partial<WeddingQuestionConfig> = {}): WeddingQuestionConfig {
   const base: Record<string, unknown> = {};
   for (const n of [1, 2, 3]) {
@@ -38,6 +42,8 @@ function config(overrides: Partial<WeddingQuestionConfig> = {}): WeddingQuestion
     if (/_(text|label)$/.test(k)) base[k] = { es: `ES ${k}`, en: `EN ${k}` };
   }
   base.transportation_question_text = null;
+  base.dietary_restrictions_enabled = false;
+  base.accessibility_needs_enabled = false;
   return { ...(base as unknown as WeddingQuestionConfig), ...overrides };
 }
 
@@ -45,6 +51,8 @@ function member(name: string, attending: boolean | null, overrides: Record<strin
   return {
     name,
     attending,
+    dietary_restrictions: null,
+    accessibility_needs: null,
     guest_yn_question_1_answer: null,
     guest_yn_question_2_answer: null,
     guest_yn_question_3_answer: null,
@@ -84,8 +92,8 @@ describe("supportsQuestionVariables", () => {
 });
 
 describe("getQuestionPlaceholders", () => {
-  it("returns nothing when no questions are enabled", () => {
-    expect(getQuestionPlaceholders(config(), "ES")).toEqual([]);
+  it("offers only attendingNames when no questions are enabled", () => {
+    expect(getQuestionPlaceholders(config(), "ES").map((p) => p.key)).toEqual(["attendingNames"]);
   });
 
   it("returns only enabled questions with the description in the requested language", () => {
@@ -95,12 +103,12 @@ describe("getQuestionPlaceholders", () => {
       guest_text_question_1_enabled: true,
       guest_text_question_1_label: { es: "Alergias" },
     });
-    expect(getQuestionPlaceholders(w, "EN")).toEqual([
+    expect(questionsOnly(w, "EN")).toEqual([
       { key: "rsvpQuestion2", description: "Coming to the pre-wedding?", perGuest: false },
       // Falls back to es when en is missing
       { key: "rsvpGuestText1", description: "Alergias", perGuest: true },
     ]);
-    expect(getQuestionPlaceholders(w, "ES")[0].description).toBe("¿Vienes al preboda?");
+    expect(questionsOnly(w, "ES")[0].description).toBe("¿Vienes al preboda?");
   });
 
   it("skips enabled questions without a label (the RSVP form hides them)", () => {
@@ -112,7 +120,7 @@ describe("getQuestionPlaceholders", () => {
       extra_info_1_enabled: true,
       extra_info_1_label: { fr: "Adresse" },
     });
-    expect(getQuestionPlaceholders(w, "ES").map((p) => p.key)).toEqual(["rsvpInfo1"]);
+    expect(questionsOnly(w, "ES").map((p) => p.key)).toEqual(["rsvpInfo1"]);
     const vars = buildQuestionVariables(w, family({ extra_question_1_answer: true }), "ES");
     expect(vars.rsvpQuestion1).toBe("");
     expect(vars.rsvpGuestText1).toBe("");
@@ -120,7 +128,7 @@ describe("getQuestionPlaceholders", () => {
 
   it("marks transportation with a UI fallback", () => {
     const w = config({ transportation_question_enabled: true });
-    expect(getQuestionPlaceholders(w, "ES")).toEqual([
+    expect(questionsOnly(w, "ES")).toEqual([
       { key: "rsvpTransportation", description: "", perGuest: false, fallback: "transportation" },
     ]);
   });
@@ -130,7 +138,9 @@ describe("buildQuestionVariables", () => {
   it("returns every key, empty for disabled questions", () => {
     const vars = buildQuestionVariables(config(), family(), "ES");
     expect(Object.keys(vars).sort()).toEqual([...QUESTION_VARIABLE_KEYS].sort());
-    expect(Object.values(vars).every((v) => v === "")).toBe(true);
+    const { attendingNames, ...questions } = vars;
+    expect(attendingNames).toBe("Sin respuesta");
+    expect(Object.values(questions).every((v) => v === "")).toBe(true);
     // Disabled placeholders don't leak into the message
     expect(renderTemplate("A{{rsvpQuestion1}}B", vars)).toBe("AB");
   });
@@ -205,9 +215,9 @@ describe("buildQuestionVariables", () => {
       }),
       "EN"
     );
-    expect(vars.rsvpGuestQuestion1).toBe("Juan: Yes, Ana: No");
-    expect(vars.rsvpGuestDropdown1).toBe("Juan: Fish, Ana: No answer");
-    expect(vars.rsvpGuestText1).toBe("Juan: Nuts, Ana: No answer");
+    expect(vars.rsvpGuestQuestion1).toBe("Juan: Yes; Ana: No");
+    expect(vars.rsvpGuestDropdown1).toBe("Juan: Fish; Ana: No answer");
+    expect(vars.rsvpGuestText1).toBe("Juan: Nuts; Ana: No answer");
   });
 
   it("renders 'No answer' for per-guest questions when nobody attends", () => {
@@ -228,7 +238,54 @@ describe("buildSampleQuestionVariables", () => {
     const vars = buildSampleQuestionVariables(w, "fr");
     expect(vars.rsvpQuestion1).toBe("Oui");
     expect(vars.rsvpDropdown1).toBe("Hôtel A");
-    expect(vars.rsvpGuestQuestion1).toBe("John: Oui, Jane: Oui");
+    expect(vars.rsvpGuestQuestion1).toBe("John: Oui; Jane: Oui");
     expect(vars.rsvpQuestion2).toBe("");
+  });
+});
+
+describe("dietary restrictions", () => {
+  const w = config({ dietary_restrictions_enabled: true });
+
+  it("is offered without needing a label", () => {
+    expect(questionsOnly(w, "ES")).toEqual([
+      { key: "rsvpDietaryRestrictions", description: "", perGuest: true, fallback: "dietaryRestrictions" },
+    ]);
+  });
+
+  it("lists attending guests only", () => {
+    const vars = buildQuestionVariables(
+      w,
+      family({
+        members: [
+          member("Juan", true, { dietary_restrictions: "Sin gluten" }),
+          member("Ana", true),
+          member("Luis", false, { dietary_restrictions: "Vegano" }),
+        ],
+      }),
+      "ES"
+    );
+    expect(vars.rsvpDietaryRestrictions).toBe("Juan: Sin gluten; Ana: Ninguna");
+  });
+
+  it("renders empty when disabled", () => {
+    const vars = buildQuestionVariables(config(), family({ members: [member("Juan", true, { dietary_restrictions: "Vegano" })] }), "ES");
+    expect(vars.rsvpDietaryRestrictions).toBe("");
+  });
+});
+
+describe("attendingNames and accessibility needs", () => {
+  const w = config({ accessibility_needs_enabled: true });
+  const build = (members: ReturnType<typeof member>[]) => buildQuestionVariables(w, family({ members }), "EN");
+
+  it("lists attending guests", () => {
+    const vars = build([member("Juan", true, { accessibility_needs: "Ramp" }), member("Ana", true), member("Luis", false)]);
+    expect(vars.attendingNames).toBe("Juan, Ana");
+    expect(vars.rsvpAccessibilityNeeds).toBe("Juan: Ramp; Ana: None");
+  });
+
+  it("distinguishes nobody attending from no reply", () => {
+    expect(build([member("Juan", false)]).attendingNames).toBe("Nobody");
+    expect(build([member("Juan", false), member("Ana", null)]).attendingNames).toBe("No answer");
+    expect(build([member("Juan", null)]).attendingNames).toBe("No answer");
   });
 });

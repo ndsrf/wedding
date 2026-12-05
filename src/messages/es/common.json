@@ -2486,7 +2486,10 @@
       "placeholders": {
         "title": "Variables Disponibles",
         "rsvpAnswersTitle": "Respuestas del RSVP",
-        "rsvpAnswersNote": "Solo se muestran en mensajes de email, SMS y enlaces/portapapeles de WhatsApp (no en plantillas de WhatsApp Business). Las preguntas sin responder muestran \"Sin respuesta\".",
+        "rsvpAnswersNote": "Solo se muestran en mensajes de email, SMS y enlaces/portapapeles de WhatsApp (no en plantillas de WhatsApp Business). Las preguntas sin responder muestran \"Sin respuesta\"; los campos de dieta o accesibilidad vacíos muestran \"Ninguna\".",
+        "dietaryRestrictionsFallback": "Restricciones alimentarias",
+        "accessibilityNeedsFallback": "Necesidades de accesibilidad",
+        "attendingNamesFallback": "Nombres de los invitados que asisten",
         "transportationFallback": "Transporte",
         "perGuest": "una respuesta por invitado que asiste"
       },

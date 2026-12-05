@@ -2136,7 +2136,10 @@
       "placeholders": {
         "title": "Verfügbare Platzhalter",
         "rsvpAnswersTitle": "RSVP-Antworten",
-        "rsvpAnswersNote": "Nur in E-Mails, SMS und WhatsApp-Links/Zwischenablage (nicht in WhatsApp-Business-Vorlagen). Unbeantwortete Fragen zeigen „Keine Antwort“.",
+        "rsvpAnswersNote": "Nur in E-Mails, SMS und WhatsApp-Links/Zwischenablage (nicht in WhatsApp-Business-Vorlagen). Unbeantwortete Fragen zeigen „Keine Antwort“; leere Felder zu Ernährung oder Barrierefreiheit zeigen „Keine“.",
+        "dietaryRestrictionsFallback": "Ernährungseinschränkungen",
+        "accessibilityNeedsFallback": "Barrierefreiheit",
+        "attendingNamesFallback": "Namen der teilnehmenden Gäste",
         "transportationFallback": "Transport",
         "perGuest": "eine Antwort pro teilnehmendem Gast"
       },
