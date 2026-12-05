@@ -1803,6 +1803,24 @@
       "bulkDeleteTitle": "Elimina ospiti selezionati",
       "bulkDeleteConfirm": "Sei sicuro di voler eliminare {count} {count, plural, one {ospite selezionato} other {ospiti selezionati}}? Questa azione non può essere annullata.",
       "deleteSuccess": "{count} {count, plural, one {ospite eliminato} other {ospiti eliminati}} con successo",
+      "namesGrid": {
+        "button": "Modifica nomi in griglia",
+        "title": "Modifica nomi",
+        "help": "Clicca su un'intestazione per selezionare la colonna e su ↕ per ordinare. Copia e incolla con Ctrl/⌘+C e Ctrl/⌘+V (compatibile con Excel). Digita o fai doppio clic per modificare una cella. Le celle grigie non corrispondono a nessun membro.",
+        "member": "Membro {number}",
+        "sortBy": "Ordina per {column}",
+        "changes": "{count, plural, =0 {Nessuna modifica} one {# cella modificata} other {# celle modificate}}",
+        "emptyNames": "{count, plural, one {# nome è vuoto. Compilalo per poter salvare.} other {# nomi sono vuoti. Compilali per poter salvare.}}",
+        "skipped": "{count, plural, one {# valore incollato è stato ignorato perché non ha una cella di destinazione.} other {# valori incollati sono stati ignorati perché non hanno una cella di destinazione.}}",
+        "undo": "Annulla ultima azione",
+        "save": "Salva",
+        "saving": "Salvataggio...",
+        "saved": "{count, plural, one {# famiglia aggiornata} other {# famiglie aggiornate}}",
+        "discardConfirm": "Ci sono modifiche non salvate. Vuoi scartarle?",
+        "loadError": "Impossibile caricare i nomi.",
+        "saveError": "Impossibile salvare le modifiche. Riprova.",
+        "empty": "Non ci sono ancora invitati."
+      },
       "bulkEdit": {
         "button": "Modifica proprietà",
         "title": "Modifica in massa le proprietà degli ospiti",
@@ -2116,7 +2134,11 @@
         "sms": "📱 SMS"
       },
       "placeholders": {
-        "title": "Variabili Disponibili"
+        "title": "Variabili Disponibili",
+        "rsvpAnswersTitle": "Risposte RSVP",
+        "rsvpAnswersNote": "Mostrate solo in email, SMS e link/appunti WhatsApp (non nei modelli WhatsApp Business). Le domande senza risposta mostrano \"Nessuna risposta\".",
+        "transportationFallback": "Trasporto",
+        "perGuest": "una risposta per ogni ospite presente"
       },
       "editor": {
         "channelInfo": "Modifica modello <strong>{channel}</strong>",

@@ -20,6 +20,7 @@ import type { TemplateDesign, SupportedLanguage, TemplateBlock } from '@/types/i
 import { checkResourceLimit, recordResourceUsage, formatLimitError } from '@/lib/license/usage';
 import { t as translate } from '@/lib/i18n/server';
 import type { Language as I18nLanguage } from '@/lib/i18n/config';
+import { resolveLabel } from '@/lib/rsvp-questions/localized';
 
 // ============================================================================
 // TYPES
@@ -104,9 +105,8 @@ function contactCoupleSuffix(lang: string): Promise<string> {
  * file, which uses uppercase.
  */
 function getLocalizedRsvpText(json: unknown, lang: string): string | null {
-  if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
-  const record = json as Record<string, string>;
-  return (record[lang.toLowerCase()] || record.en) ?? null;
+  if (typeof json === 'string') return null;
+  return resolveLabel(json, lang) || null;
 }
 
 function stripHtml(html: string): string {

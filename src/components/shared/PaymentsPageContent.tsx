@@ -108,36 +108,51 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
 
   const fetchFamilies = useCallback(async () => {
     try {
-      const params = new URLSearchParams();
-      params.set('limit', '100');
+      const baseParams = new URLSearchParams();
+      // API max is 200 per page; fetch every page so no family is cut off.
+      baseParams.set('limit', '200');
 
       if (guestStatusFilter === 'attending') {
-        params.set('attendance', 'yes');
+        baseParams.set('attendance', 'yes');
       } else if (guestStatusFilter === 'not_attending') {
-        params.set('attendance', 'no');
+        baseParams.set('attendance', 'no');
       }
 
-      const response = await fetch(`${apiPaths.guests}?${params.toString()}`);
+      const collected: Family[] = [];
+      let page = 1;
+      let totalPages = 1;
 
-      if (!response.ok) {
-        console.error('Failed to fetch families - HTTP status:', response.status);
-        setFamilies([]);
-        return;
-      }
+      do {
+        const params = new URLSearchParams(baseParams);
+        params.set('page', String(page));
+        const response = await fetch(`${apiPaths.guests}?${params.toString()}`);
 
-      const data = await response.json();
+        if (!response.ok) {
+          console.error('Failed to fetch families - HTTP status:', response.status);
+          setFamilies([]);
+          return;
+        }
 
-      if (data.success && data.data?.items) {
-        setFamilies(
-          data.data.items.map((f: { id: string; name: string }) => ({
-            id: f.id,
-            name: f.name,
-          }))
-        );
-      } else {
-        console.error('Failed to fetch families:', data.error?.message || 'Unknown error');
-        setFamilies([]);
-      }
+        const data = await response.json();
+
+        if (!data.success || !data.data?.items) {
+          console.error('Failed to fetch families:', data.error?.message || 'Unknown error');
+          setFamilies([]);
+          return;
+        }
+
+        for (const f of data.data.items as { id: string; name: string }[]) {
+          collected.push({ id: f.id, name: f.name });
+        }
+        totalPages = data.data.pagination?.totalPages ?? 1;
+        page += 1;
+      } while (page <= totalPages);
+
+      // Sort client-side with locale-aware collation: the DB orders by raw
+      // byte value, which puts accented names (e.g. "Ángela") after "Z".
+      const collator = new Intl.Collator('es', { sensitivity: 'base' });
+      collected.sort((a, b) => collator.compare(a.name, b.name));
+      setFamilies(collected);
     } catch (error) {
       console.error('Error fetching families:', error);
       setFamilies([]);

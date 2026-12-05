@@ -21,6 +21,7 @@ import { GuestDeleteDialog } from '@/components/admin/GuestDeleteDialog';
 import { ReminderModal } from '@/components/admin/ReminderModal';
 import { GuestTimelineModal } from '@/components/admin/GuestTimelineModal';
 import { BulkEditModal, type BulkEditUpdates } from '@/components/admin/BulkEditModal';
+import { NamesGridModal } from '@/components/admin/NamesGridModal';
 import type { FamilyWithMembers, GiftStatus, Language, Channel, GuestLabel } from '@/types/models';
 import type { FamilyMemberFormData } from '@/components/admin/FamilyMemberForm';
 import { CheckmarkIcon, XMarkIcon } from '@/components/shared/NavIcons';
@@ -177,6 +178,7 @@ export function GuestsPageContent({
   const [guestToDelete, setGuestToDelete] = useState<GuestWithStatus | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [importingVcf, setImportingVcf] = useState(false);
+  const [isNamesGridOpen, setIsNamesGridOpen] = useState(false);
   const [notification, setNotification] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -537,7 +539,7 @@ export function GuestsPageContent({
         preferred_language: guest.preferred_language,
         channel_preference: guest.channel_preference,
       });
-      setReminderMode(guest.invitation_sent ? 'reminder' : 'invite');
+      setReminderMode(guest.invitation_sent || guest.rsvp_status === 'submitted' ? 'reminder' : 'invite');
       setIsReminderModalOpen(true);
     }
   };
@@ -970,6 +972,14 @@ export function GuestsPageContent({
                   />
                 </label>
               )}
+              {!isReadOnly && (
+                <button
+                  onClick={() => setIsNamesGridOpen(true)}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+                >
+                  {t('admin.guests.namesGrid.button')}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1348,6 +1358,20 @@ export function GuestsPageContent({
         labels={labels}
         onSave={handleBulkEdit}
       />
+
+      {/* Names Grid Editor — mounted only while open so it always loads fresh data */}
+      {isNamesGridOpen && (
+        <NamesGridModal
+          endpoint={`${apiPaths.guests}/names`}
+          onClose={() => setIsNamesGridOpen(false)}
+          onSaved={(count) => {
+            setIsNamesGridOpen(false);
+            showNotification('success', t('admin.guests.namesGrid.saved', { count }));
+            fetchGuests();
+            fetchGuestAdditions();
+          }}
+        />
+      )}
 
       {/* Bulk Delete Confirmation Dialog */}
       {isBulkDeleteDialogOpen && (

@@ -17,7 +17,12 @@ import { prisma } from '@/lib/db/prisma';
 import { requireRole } from '@/lib/auth/middleware';
 import { sendRSVPReminder, sendDynamicEmail } from '@/lib/email/resend';
 import { sendDynamicMessage, MessageType } from '@/lib/sms/twilio';
-import { renderTemplate } from '@/lib/templates';
+import {
+  renderTemplate,
+  buildQuestionVariables,
+  WEDDING_QUESTION_CONFIG_SELECT,
+  MEMBER_QUESTION_ANSWERS_SELECT,
+} from '@/lib/templates';
 import { getTemplateForSending } from '@/lib/templates/crud';
 import { sendInvitation } from '@/lib/notifications/invitation';
 import { invalidateStatsForWedding } from '@/lib/guests/api-handlers';
@@ -118,6 +123,7 @@ export async function POST(request: NextRequest) {
         rsvp_cutoff_date: true,
         default_language: true,
         whatsapp_mode: true,
+        ...WEDDING_QUESTION_CONFIG_SELECT,
       },
     });
 
@@ -132,18 +138,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 404 });
     }
 
-    // Check if RSVP cutoff has passed
-    if (new Date() > new Date(wedding.rsvp_cutoff_date)) {
-      const response: APIResponse = {
-        success: false,
-        error: {
-          code: API_ERROR_CODES.RSVP_CUTOFF_PASSED,
-          message: 'RSVP cutoff date has passed',
-        },
-      };
-      return NextResponse.json(response, { status: 400 });
-    }
-
     // Find families - filter by family_ids if provided, otherwise get all without RSVP response
     const familiesWithoutRsvp = await prisma.family.findMany({
       where: {
@@ -152,9 +146,8 @@ export async function POST(request: NextRequest) {
       },
       include: {
         members: {
-          select: {
-            attending: true,
-          },
+          select: MEMBER_QUESTION_ANSWERS_SELECT,
+          orderBy: { created_at: 'asc' },
         },
       },
     });
@@ -208,7 +201,10 @@ export async function POST(request: NextRequest) {
         let result;
         let isInvitation = false;
 
-        if (!invitationSent) {
+        // Families who already replied get a reminder even without a recorded invitation
+        const hasReplied = family.members.some((member) => member.attending !== null);
+
+        if (!invitationSent && !hasReplied) {
           // No invitation sent yet, send invitation email
           console.log('[REMINDER DEBUG] No invitation sent yet for', family.name, ', sending invitation');
           isInvitation = true;
@@ -249,6 +245,7 @@ export async function POST(request: NextRequest) {
               location: wedding.location || '',
               magicLink,
               rsvpCutoffDate: cutoffDate,
+              ...buildQuestionVariables(wedding, family, language),
             };
 
             const renderedSubject = renderTemplate(template.subject, variables);
@@ -366,7 +363,10 @@ export async function POST(request: NextRequest) {
         let result;
         let isInvitation = false;
 
-        if (!invitationSent) {
+        // Families who already replied get a reminder even without a recorded invitation
+        const hasReplied = family.members.some((member) => member.attending !== null);
+
+        if (!invitationSent && !hasReplied) {
           // No invitation sent yet, send invitation
           console.log('[REMINDER DEBUG] No invitation sent yet for', family.name, ', sending invitation');
           isInvitation = true;
@@ -410,6 +410,7 @@ export async function POST(request: NextRequest) {
               location: wedding.location || '',
               magicLink,
               rsvpCutoffDate: cutoffDate,
+              ...buildQuestionVariables(wedding, family, language),
             };
             renderedBody = renderTemplate(template.body, variables);
           } else {

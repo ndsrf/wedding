@@ -17,6 +17,11 @@ import type { MessageTemplate, Language } from '@prisma/client';
 import { TemplateEditor } from '@/components/admin/TemplateEditor';
 import { TemplatePreview } from '@/components/admin/TemplatePreview';
 import { getAvailablePlaceholders } from '@/lib/templates';
+import {
+  getQuestionPlaceholders,
+  supportsQuestionVariables,
+  type WeddingQuestionConfig,
+} from '@/lib/templates/question-variables';
 import WeddingSpinner from '@/components/shared/WeddingSpinner';
 
 type TemplateTypeTab = 'INVITATION' | 'REMINDER' | 'CONFIRMATION' | 'SAVE_THE_DATE' | 'TASTING_MENU';
@@ -55,6 +60,7 @@ export function TemplatesPageContent({ apiPaths, header }: TemplatesPageContentP
   const [selectedChannel, setSelectedChannel] = useState<TemplateChannel>('EMAIL');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saveTheDateEnabled, setSaveTheDateEnabled] = useState(false);
+  const [questionConfig, setQuestionConfig] = useState<WeddingQuestionConfig | null>(null);
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/auth/signin');
@@ -65,7 +71,10 @@ export function TemplatesPageContent({ apiPaths, header }: TemplatesPageContentP
     fetch(apiPaths.weddingConfig)
       .then((r) => r.json())
       .then((data) => {
-        if (data.success) setSaveTheDateEnabled(data.data.save_the_date_enabled);
+        if (data.success) {
+          setSaveTheDateEnabled(data.data.save_the_date_enabled);
+          setQuestionConfig(data.data as WeddingQuestionConfig);
+        }
       })
       .catch((err) => console.error('Failed to fetch wedding config:', err));
   }, [status, apiPaths.weddingConfig]);
@@ -97,6 +106,11 @@ export function TemplatesPageContent({ apiPaths, header }: TemplatesPageContentP
     (tmpl) => tmpl.type === activeTab && tmpl.language === selectedLanguage && tmpl.channel === selectedChannel
   );
   const currentTemplate = filteredTemplates[0];
+
+  const questionPlaceholders =
+    questionConfig && supportsQuestionVariables(activeTab)
+      ? getQuestionPlaceholders(questionConfig, selectedLanguage)
+      : [];
 
   const availableTabs: TemplateTypeTab[] = saveTheDateEnabled
     ? ['SAVE_THE_DATE', 'INVITATION', 'REMINDER', 'CONFIRMATION', 'TASTING_MENU']
@@ -206,6 +220,31 @@ export function TemplatesPageContent({ apiPaths, header }: TemplatesPageContentP
                 ))}
               </div>
             </div>
+
+            {questionPlaceholders.length > 0 && (
+              <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
+                <h3 className="font-semibold text-purple-900 mb-1">{t('placeholders.rsvpAnswersTitle')}</h3>
+                <p className="text-purple-700 text-xs mb-3">{t('placeholders.rsvpAnswersNote')}</p>
+                <div className="space-y-2">
+                  {questionPlaceholders.map((placeholder) => (
+                    <div key={placeholder.key} className="text-sm">
+                      <code className="block bg-white px-2 py-2 rounded border border-purple-200 font-mono text-purple-900">
+                        {`{{${placeholder.key}}}`}
+                      </code>
+                      <p className="text-purple-700 text-xs mt-1">
+                        {placeholder.description ||
+                          (placeholder.fallback === 'transportation'
+                            ? t('placeholders.transportationFallback')
+                            : placeholder.key)}
+                        {placeholder.perGuest && (
+                          <span className="ml-1 text-purple-500">({t('placeholders.perGuest')})</span>
+                        )}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Main Content - Template Editor */}

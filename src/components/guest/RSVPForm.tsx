@@ -13,6 +13,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import FamilyMemberCard, { type InvStyle, type GuestQuestionConfig } from './FamilyMemberCard';
 import type { FamilyWithMembers, SongSuggestion } from '@/types/models';
 import type { SongSuggestionInput } from '@/types/api';
+import { resolveLabel, resolveOptions, parseOption } from '@/lib/rsvp-questions/localized';
 
 // Code-split: weddings that don't use the Spotify song question shouldn't
 // pay for this chunk (Spotify search UI + its fetch logic) in their RSVP bundle.
@@ -98,18 +99,6 @@ interface MemberUpdate {
   guest_text_question_2_answer?: string;
   guest_text_question_3_answer?: string;
   song?: SongSuggestionInput | null;
-}
-
-function resolveLabel(map: Record<string, string> | null, locale: string): string {
-  return map?.[locale] || map?.['en'] || map?.['es'] || '';
-}
-
-function resolveOptions(map: Record<string, string[]> | null, locale: string): string[] {
-  return map?.[locale] || map?.['en'] || map?.['es'] || [];
-}
-function parseOption(raw: string): { label: string; value: string } {
-  const idx = raw.indexOf('||');
-  return idx === -1 ? { label: raw, value: raw } : { label: raw.slice(0, idx), value: raw.slice(idx + 2) };
 }
 
 function songToInput(song: SongSuggestion): SongSuggestionInput {

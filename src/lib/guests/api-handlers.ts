@@ -22,7 +22,10 @@ import type { APIResponse, ListGuestsResponse, UpdateGuestResponse } from '@/typ
 import { API_ERROR_CODES } from '@/types/api';
 import type { Prisma } from '@prisma/client';
 import { createFamily, getFamilyWithMembers, updateFamily, deleteFamily } from '@/lib/guests/crud';
-import { createFamilySchema, updateFamilySchema } from '@/lib/guests/validation';
+import { createFamilySchema, updateFamilySchema, updateGuestNamesSchema } from '@/lib/guests/validation';
+import { logAuditEvents } from '@/lib/guests/audit';
+import { MEMBER_ORDER, sortByName } from '@/lib/guests/ordering';
+import { revalidateRSVPPage } from '@/lib/cache/revalidate-rsvp';
 import { getCached, setCached, invalidateCache, invalidateCachePattern, CACHE_KEYS, CACHE_TTL } from '@/lib/cache/redis';
 import { exportGuestData, exportGuestDataSimplified } from '@/lib/excel/export';
 import type { ExportFormat } from '@/lib/excel/export';
@@ -31,7 +34,13 @@ import { importVCF } from '@/lib/vcf/import';
 import { validateVCF } from '@/lib/vcf/parser';
 import { generateTemplate } from '@/lib/excel/templates';
 import { getShortUrlPath } from '@/lib/short-url';
-import { renderTemplate } from '@/lib/templates';
+import {
+  renderTemplate,
+  buildQuestionVariables,
+  supportsQuestionVariables,
+  WEDDING_QUESTION_CONFIG_SELECT,
+  FAMILY_QUESTION_ANSWERS_SELECT,
+} from '@/lib/templates';
 import { getTemplateForSending } from '@/lib/templates/crud';
 import { formatDateByLanguage } from '@/lib/date-formatter';
 import type { Language as I18nLanguage } from '@/lib/i18n/config';
@@ -313,10 +322,9 @@ export async function listGuestsHandler(
       const selectableClause: Prisma.FamilyWhereInput = { ...baseClause, AND: andClauses };
       const selectableFamilies = await prisma.family.findMany({
         where: selectableClause,
-        select: { id: true },
-        orderBy: { name: 'asc' },
+        select: { id: true, name: true },
       });
-      const result = { ids: selectableFamilies.map((f) => f.id), total: selectableFamilies.length };
+      const result = { ids: sortByName(selectableFamilies).map((f) => f.id), total: selectableFamilies.length };
       await setCached(cacheKey, result, CACHE_TTL.GUEST_IDS);
       return NextResponse.json({ success: true, data: result }, { status: 200 });
     }
@@ -332,15 +340,19 @@ export async function listGuestsHandler(
       return NextResponse.json(response, { status: 200 });
     }
 
-    const [total, families, weddingAdmins] = await Promise.all([
-      prisma.family.count({ where: whereClause }),
+    // Order every match by name before paginating (see sortByName), then load that page
+    const matches = await prisma.family.findMany({
+      where: whereClause,
+      select: { id: true, name: true },
+    });
+    const total = matches.length;
+    const pageIds = sortByName(matches).slice(skip, skip + limit).map((f) => f.id);
+
+    const [pageFamilies, weddingAdmins] = await Promise.all([
       prisma.family.findMany({
-        where: whereClause,
-        skip,
-        take: limit,
-        orderBy: { name: 'asc' },
+        where: { id: { in: pageIds } },
         include: {
-          members: true,
+          members: { orderBy: MEMBER_ORDER },
           gifts: { select: { status: true, amount: true } },
           tracking_events: {
             where: { event_type: 'INVITATION_SENT' },
@@ -358,6 +370,9 @@ export async function listGuestsHandler(
       }),
     ]);
     const adminMap = new Map(weddingAdmins.map((a) => [a.id, a]));
+    const familiesById = new Map(pageFamilies.map((f) => [f.id, f]));
+    // A family deleted between both queries is simply left out
+    const families = pageIds.flatMap((id) => familiesById.get(id) ?? []);
 
     const familiesWithStatus = families.map((family) => {
       const hasRsvp = family.members.some((m) => m.attending !== null);
@@ -684,6 +699,118 @@ export async function bulkUpdateGuestsHandler(
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
     return handleGuestApiError(error, { operation: 'bulk update families' });
+  }
+}
+
+// ============================================================================
+// NAMES GRID
+// ============================================================================
+
+/**
+ * GET …/guests/names  — Every family with its member names (unpaginated)
+ */
+export async function listGuestNamesHandler(weddingId: string): Promise<NextResponse> {
+  try {
+    const families = await prisma.family.findMany({
+      where: { wedding_id: weddingId },
+      select: {
+        id: true,
+        name: true,
+        members: { orderBy: MEMBER_ORDER, select: { id: true, name: true } },
+      },
+    });
+
+    const response: APIResponse = { success: true, data: { families: sortByName(families) } };
+    return NextResponse.json(response, { status: 200 });
+  } catch (error) {
+    return handleGuestApiError(error, { operation: 'fetch guest names' });
+  }
+}
+
+/**
+ * PATCH …/guests/names  — Rename families and members in one transaction
+ */
+export async function updateGuestNamesHandler(
+  weddingId: string,
+  body: unknown,
+  actorId: string,
+): Promise<NextResponse> {
+  try {
+    const { families: changes } = updateGuestNamesSchema.parse(body);
+
+    const existing = await prisma.family.findMany({
+      where: { id: { in: changes.map((c) => c.id) }, wedding_id: weddingId },
+      select: { id: true, name: true, magic_token: true, members: { select: { id: true } } },
+    });
+    const existingById = new Map(existing.map((f) => [f.id, f]));
+
+    // Validate everything before writing, so a bad entry never leaves a partial save
+    for (const change of changes) {
+      const family = existingById.get(change.id);
+      if (!family) {
+        const res: APIResponse = {
+          success: false,
+          error: {
+            code: API_ERROR_CODES.FORBIDDEN,
+            message: 'One or more families do not belong to this wedding',
+          },
+        };
+        return NextResponse.json(res, { status: 403 });
+      }
+      const memberIds = new Set(family.members.map((m) => m.id));
+      if (change.members?.some((m) => !memberIds.has(m.id))) {
+        const res: APIResponse = {
+          success: false,
+          error: { code: API_ERROR_CODES.NOT_FOUND, message: 'Family member not found' },
+        };
+        return NextResponse.json(res, { status: 404 });
+      }
+    }
+
+    const familyRenames = changes.flatMap((change) =>
+      change.name === undefined ? [] : [{ id: change.id, name: change.name }],
+    );
+    const memberRenames = changes.flatMap((change) => change.members ?? []);
+
+    // One statement per table: updating row by row exceeds Prisma's 5s transaction
+    // timeout with a few hundred guests. Ownership was verified above.
+    await prisma.$transaction([
+      prisma.$executeRaw`
+        UPDATE "families" AS t SET "name" = v.name
+        FROM unnest(${familyRenames.map((r) => r.id)}::text[], ${familyRenames.map((r) => r.name)}::text[]) AS v(id, name)
+        WHERE t."id" = v.id`,
+      prisma.$executeRaw`
+        UPDATE "family_members" AS t SET "name" = v.name
+        FROM unnest(${memberRenames.map((r) => r.id)}::text[], ${memberRenames.map((r) => r.name)}::text[]) AS v(id, name)
+        WHERE t."id" = v.id`,
+    ]);
+
+    await logAuditEvents(
+      changes.map((change) => ({
+        action: 'update' as const,
+        family_id: change.id,
+        wedding_id: weddingId,
+        admin_id: actorId,
+        details: {
+          family_name: change.name ?? existingById.get(change.id)!.name,
+          updated_fields: [
+            ...(change.name !== undefined ? ['name'] : []),
+            ...(change.members?.length ? ['members'] : []),
+          ],
+          renamed_members_count: change.members?.length ?? 0,
+        },
+      })),
+    );
+    await invalidateStatsForWedding(weddingId);
+    for (const family of existing) revalidateRSVPPage(family.magic_token);
+
+    const response: APIResponse = {
+      success: true,
+      data: { updated_families: changes.length, updated_members: memberRenames.length },
+    };
+    return NextResponse.json(response, { status: 200 });
+  } catch (error) {
+    return handleGuestApiError(error, { operation: 'update guest names' });
   }
 }
 
@@ -1143,10 +1270,9 @@ const WHATSAPP_FALLBACK_MESSAGES: Record<string, {
 /**
  * GET …/guests/:id/whatsapp-text  — Get the WhatsApp message text for a family.
  * Returns the text that mirrors what the visible action button would send:
- *   - SAVE_THE_DATE  if save-the-date is enabled and not yet sent and no invitation sent
- *   - CONFIRMATION   if RSVP already submitted
- *   - INVITATION     if no invitation has been sent yet
- *   - REMINDER       if invitation already sent and RSVP pending
+ *   - REMINDER       if invitation already sent or RSVP already submitted
+ *   - SAVE_THE_DATE  otherwise, if save-the-date is enabled and not yet sent
+ *   - INVITATION     otherwise
  */
 export async function getGuestWhatsAppTextHandler(
   familyId: string,
@@ -1162,9 +1288,8 @@ export async function getGuestWhatsAppTextHandler(
         preferred_language: true,
         reference_code: true,
         save_the_date_sent: true,
-        members: { select: { attending: true } },
-        // Only look for INVITATION_SENT — REMINDER_SENT can only exist after it,
-        // so a single take:1 on this event type is both deterministic and sufficient.
+        ...FAMILY_QUESTION_ANSWERS_SELECT,
+        // Only INVITATION_SENT matters here; one row is enough to know it happened.
         tracking_events: {
           where: { event_type: 'INVITATION_SENT' },
           select: { id: true },
@@ -1178,6 +1303,7 @@ export async function getGuestWhatsAppTextHandler(
             location: true,
             rsvp_cutoff_date: true,
             save_the_date_enabled: true,
+            ...WEDDING_QUESTION_CONFIG_SELECT,
           },
         },
       },
@@ -1191,24 +1317,18 @@ export async function getGuestWhatsAppTextHandler(
       return NextResponse.json(body, { status: 404 });
     }
 
-    // Mirror the same state flags used by the GuestTable button visibility.
-    // REMINDER_SENT can only be created after INVITATION_SENT, so checking
-    // INVITATION_SENT is sufficient for both the save-the-date guard (anySent)
-    // and the invitation-vs-reminder distinction (invitationSent).
+    // Mirror the same state flags used by the GuestTable send button.
     const invitationSent = family.tracking_events.length > 0;
     const hasRsvp = family.members.some(m => m.attending !== null);
     const wedding = family.wedding!;
 
-    // Determine template type with the same priority as button visibility
-    let templateType: 'SAVE_THE_DATE' | 'INVITATION' | 'REMINDER' | 'CONFIRMATION';
-    if (wedding.save_the_date_enabled && !family.save_the_date_sent && !invitationSent) {
-      templateType = 'SAVE_THE_DATE';
-    } else if (hasRsvp) {
-      templateType = 'CONFIRMATION';
-    } else if (!invitationSent) {
-      templateType = 'INVITATION';
-    } else {
+    let templateType: 'SAVE_THE_DATE' | 'INVITATION' | 'REMINDER';
+    if (invitationSent || hasRsvp) {
       templateType = 'REMINDER';
+    } else if (wedding.save_the_date_enabled && !family.save_the_date_sent) {
+      templateType = 'SAVE_THE_DATE';
+    } else {
+      templateType = 'INVITATION';
     }
 
     const language = family.preferred_language;
@@ -1232,20 +1352,16 @@ export async function getGuestWhatsAppTextHandler(
 
     const specificTemplate = await getTemplateForSending(weddingId, templateType, language, 'WHATSAPP');
 
-    // For CONFIRMATION, only use the specific template — a reminder asking the guest
-    // to RSVP would be wrong once they have already confirmed.
-    if (!specificTemplate && templateType === 'CONFIRMATION') {
-      const body: APIResponse = { success: false, error: { code: API_ERROR_CODES.NOT_FOUND, message: 'No confirmation template configured' } };
-      return NextResponse.json(body, { status: 404 });
-    }
-
-    // For other types fall back to the REMINDER template, then to hardcoded text.
+    // Fall back to the REMINDER template, then to hardcoded text.
     const template = specificTemplate ??
       (templateType !== 'REMINDER' ? await getTemplateForSending(weddingId, 'REMINDER', language, 'WHATSAPP') : null);
 
     let text: string;
     if (template) {
-      text = renderTemplate(template.body, variables);
+      const templateVariables = supportsQuestionVariables(template.type)
+        ? { ...variables, ...buildQuestionVariables(wedding, family, languageLower) }
+        : variables;
+      text = renderTemplate(template.body, templateVariables);
     } else {
       const messages = WHATSAPP_FALLBACK_MESSAGES[languageLower] ?? WHATSAPP_FALLBACK_MESSAGES['es'];
       text = `${messages.greeting(family.name)}\n\n${messages.body(wedding.couple_names, weddingDate, cutoffDate)}\n\n${messages.cta}: ${magicLink}`;
