@@ -2136,7 +2136,10 @@
       "placeholders": {
         "title": "Variabili Disponibili",
         "rsvpAnswersTitle": "Risposte RSVP",
-        "rsvpAnswersNote": "Mostrate solo in email, SMS e link/appunti WhatsApp (non nei modelli WhatsApp Business). Le domande senza risposta mostrano \"Nessuna risposta\".",
+        "rsvpAnswersNote": "Mostrate solo in email, SMS e link/appunti WhatsApp (non nei modelli WhatsApp Business). Le domande senza risposta mostrano \"Nessuna risposta\"; i campi dieta o accessibilità vuoti mostrano \"Nessuna\".",
+        "dietaryRestrictionsFallback": "Restrizioni alimentari",
+        "accessibilityNeedsFallback": "Esigenze di accessibilità",
+        "attendingNamesFallback": "Nomi degli invitati presenti",
         "transportationFallback": "Trasporto",
         "perGuest": "una risposta per ogni ospite presente"
       },

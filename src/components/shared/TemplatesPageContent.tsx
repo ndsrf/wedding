@@ -233,8 +233,8 @@ export function TemplatesPageContent({ apiPaths, header }: TemplatesPageContentP
                       </code>
                       <p className="text-purple-700 text-xs mt-1">
                         {placeholder.description ||
-                          (placeholder.fallback === 'transportation'
-                            ? t('placeholders.transportationFallback')
+                          (placeholder.fallback
+                            ? t(`placeholders.${placeholder.fallback}Fallback`)
                             : placeholder.key)}
                         {placeholder.perGuest && (
                           <span className="ml-1 text-purple-500">({t('placeholders.perGuest')})</span>

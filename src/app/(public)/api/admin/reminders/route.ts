@@ -24,6 +24,7 @@ import {
   MEMBER_QUESTION_ANSWERS_SELECT,
 } from '@/lib/templates';
 import { getTemplateForSending } from '@/lib/templates/crud';
+import { getWeddingDisplayLocation } from '@/lib/wedding-utils';
 import { sendInvitation } from '@/lib/notifications/invitation';
 import { invalidateStatsForWedding } from '@/lib/guests/api-handlers';
 import type { Language as I18nLanguage } from '@/lib/i18n/config';
@@ -123,6 +124,7 @@ export async function POST(request: NextRequest) {
         rsvp_cutoff_date: true,
         default_language: true,
         whatsapp_mode: true,
+        main_event_location: { select: { name: true } },
         ...WEDDING_QUESTION_CONFIG_SELECT,
       },
     });
@@ -242,9 +244,10 @@ export async function POST(request: NextRequest) {
               coupleNames: wedding.couple_names,
               weddingDate,
               weddingTime: wedding.wedding_time || '',
-              location: wedding.location || '',
+              location: getWeddingDisplayLocation(wedding) ?? '',
               magicLink,
               rsvpCutoffDate: cutoffDate,
+              referenceCode: family.reference_code ?? '',
               ...buildQuestionVariables(wedding, family, language),
             };
 
@@ -277,7 +280,7 @@ export async function POST(request: NextRequest) {
               weddingDate,
               magicLink,
               wedding.wedding_time || undefined,
-              wedding.location || undefined,
+              getWeddingDisplayLocation(wedding) || undefined,
               wedding.planner_id,
               wedding.id
             );
@@ -407,9 +410,10 @@ export async function POST(request: NextRequest) {
               coupleNames: wedding.couple_names,
               weddingDate,
               weddingTime: wedding.wedding_time || '',
-              location: wedding.location || '',
+              location: getWeddingDisplayLocation(wedding) ?? '',
               magicLink,
               rsvpCutoffDate: cutoffDate,
+              referenceCode: family.reference_code ?? '',
               ...buildQuestionVariables(wedding, family, language),
             };
             renderedBody = renderTemplate(template.body, variables);

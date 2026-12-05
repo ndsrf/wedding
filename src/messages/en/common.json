@@ -2499,7 +2499,10 @@
       "placeholders": {
         "title": "Available Placeholders",
         "rsvpAnswersTitle": "RSVP answers",
-        "rsvpAnswersNote": "Only rendered in email, SMS and WhatsApp links/clipboard messages (not WhatsApp Business templates). Unanswered questions show \"No answer\".",
+        "rsvpAnswersNote": "Only rendered in email, SMS and WhatsApp links/clipboard messages (not WhatsApp Business templates). Unanswered questions show \"No answer\"; blank dietary or accessibility fields show \"None\".",
+        "dietaryRestrictionsFallback": "Dietary restrictions",
+        "accessibilityNeedsFallback": "Accessibility needs",
+        "attendingNamesFallback": "Names of attending guests",
         "transportationFallback": "Transportation",
         "perGuest": "one answer per attending guest"
       },

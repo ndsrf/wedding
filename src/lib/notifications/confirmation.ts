@@ -113,7 +113,7 @@ export async function sendConfirmation(
       location: getWeddingDisplayLocation(family.wedding) ?? '',
       magicLink: `${process.env.APP_URL || "http://localhost:3000"}/rsvp/${family.magic_token}`,
       rsvpCutoffDate,
-      ...(family.reference_code && { referenceCode: family.reference_code }),
+      referenceCode: family.reference_code ?? "",
       ...buildQuestionVariables(family.wedding, family, familyLanguage),
     };
 

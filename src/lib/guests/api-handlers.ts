@@ -41,6 +41,7 @@ import {
   WEDDING_QUESTION_CONFIG_SELECT,
   FAMILY_QUESTION_ANSWERS_SELECT,
 } from '@/lib/templates';
+import { getWeddingDisplayLocation } from '@/lib/wedding-utils';
 import { getTemplateForSending } from '@/lib/templates/crud';
 import { formatDateByLanguage } from '@/lib/date-formatter';
 import type { Language as I18nLanguage } from '@/lib/i18n/config';
@@ -1303,6 +1304,7 @@ export async function getGuestWhatsAppTextHandler(
             location: true,
             rsvp_cutoff_date: true,
             save_the_date_enabled: true,
+            main_event_location: { select: { name: true } },
             ...WEDDING_QUESTION_CONFIG_SELECT,
           },
         },
@@ -1344,10 +1346,10 @@ export async function getGuestWhatsAppTextHandler(
       coupleNames: wedding.couple_names,
       weddingDate,
       weddingTime: wedding.wedding_time || '',
-      location: wedding.location || '',
+      location: getWeddingDisplayLocation(wedding) ?? '',
       magicLink,
       rsvpCutoffDate: cutoffDate,
-      ...(family.reference_code && { referenceCode: family.reference_code }),
+      referenceCode: family.reference_code ?? '',
     };
 
     const specificTemplate = await getTemplateForSending(weddingId, templateType, language, 'WHATSAPP');

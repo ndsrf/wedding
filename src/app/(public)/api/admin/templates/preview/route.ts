@@ -11,6 +11,7 @@ import {
   buildSampleQuestionVariables,
   supportsQuestionVariables,
 } from "@/lib/templates";
+import { getWeddingDisplayLocation } from "@/lib/wedding-utils";
 import {
   getTemplateById,
   getTemplateForSending,
@@ -127,6 +128,7 @@ export async function POST(request: NextRequest) {
     // Get wedding for default sample data
     const wedding = await prisma.wedding.findUnique({
       where: { id: user.wedding_id },
+      include: { main_event_location: { select: { name: true } } },
     });
 
     if (!wedding) {
@@ -138,7 +140,7 @@ export async function POST(request: NextRequest) {
 
     // Build sample variables with wedding data
     // Use the language parameter for date formatting, default to 'en' if not provided
-    const dateLanguage: Language = (language as Language) || 'en';
+    const dateLanguage: Language = (language?.toLowerCase() as Language) || 'en';
 
     const formattedDate = formatDateByLanguage(wedding.wedding_date, dateLanguage);
     const cutoffDate = formatDateByLanguage(wedding.rsvp_cutoff_date, dateLanguage);
@@ -148,7 +150,7 @@ export async function POST(request: NextRequest) {
       coupleNames: wedding.couple_names || sampleData?.coupleNames || "John & Jane",
       weddingDate: formattedDate,
       weddingTime: wedding.wedding_time || sampleData?.weddingTime || "4:00 PM",
-      location: wedding.location || sampleData?.location || "Grand Ballroom",
+      location: getWeddingDisplayLocation(wedding) || sampleData?.location || "Grand Ballroom",
       magicLink: sampleData?.magicLink || "https://wedding.com/rsvp/example",
       rsvpCutoffDate: cutoffDate,
       referenceCode: sampleData?.referenceCode || "REF-12345-67890",
