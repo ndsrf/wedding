@@ -1672,6 +1672,48 @@
         "save": "Salva Tavoli",
         "saving": "Salvataggio..."
       },
+      "layout": {
+        "title": "Disposizione",
+        "unplacedTables": "Tavoli non posizionati",
+        "canvasActions": {
+          "title": "Strumenti",
+          "drawLine": "Disegna linea",
+          "addText": "Aggiungi testo",
+          "clear": "Cancella tutto",
+          "delete": "Elimina selezione",
+          "save": "Salva disposizione",
+          "export": "Esporta in Excel",
+          "rotate": "Ruota di 90°",
+          "reset": "Ripristina",
+          "resetGuestPositions": "Torna alla disposizione automatica"
+        },
+        "showNames": "Mostra i nomi degli ospiti",
+        "guestSeats": "Posti degli ospiti",
+        "textPlaceholder": "Doppio clic per modificare il testo",
+        "familySeating": "Posti delle famiglie",
+        "familyTogether": "Tieni unite le famiglie",
+        "manualSeating": "Ordine manuale dei posti",
+        "moveGuests": {
+          "title": "Sposta ospiti",
+          "family": "Tutta la famiglia",
+          "person": "Una persona",
+          "othersTitle": "Altri ospiti",
+          "nudge": "Fai spazio",
+          "spread": "Distribuisci",
+          "altPerson": "mentre trascini: sposta solo quella persona",
+          "altFamily": "mentre trascini: sposta tutta la famiglia",
+          "shiftSpread": "mentre trascini: distribuisci gli altri ospiti",
+          "shiftNudge": "mentre trascini: fai solo spazio, gli altri restano",
+          "moving": "Spostamento: {names}",
+          "hintFamily": "Trascina un ospite per spostare la sua famiglia intorno al tavolo",
+          "hintPerson": "Trascina un ospite per spostarlo intorno al tavolo",
+          "hintNoTable": "Trascina i tavoli per posizionarli • Clicca su un tavolo per spostarne gli ospiti • Doppio clic su un testo per modificarlo",
+          "saveError": "Impossibile salvare i posti. Viene mostrata l’ultima versione salvata.",
+          "altNote": "Se trascinando con {alt} si sposta la finestra del browser, usa invece il pulsante «Una persona».",
+          "hintTouch": "Trascina un ospite intorno al tavolo. Con i pulsanti scegli chi si sposta e come gli altri fanno spazio.",
+          "hintNoTableTouch": "Trascina i tavoli per posizionarli • Tocca un tavolo per spostarne gli ospiti"
+        }
+      },
       "assignment": {
         "title": "Assegnazione Ospiti",
         "unassigned": "Ospiti Non Assegnati",

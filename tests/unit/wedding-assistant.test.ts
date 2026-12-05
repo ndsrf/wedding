@@ -131,6 +131,8 @@ const baseWedding = {
   couple_table_id: null,
   couple_member_1_seat_angle: null,
   couple_member_2_seat_angle: null,
+  couple_member_1_seat_index: null,
+  couple_member_2_seat_index: null,
   main_event_location_id: null,
   wizard_completed: false,
   wizard_current_step: null,

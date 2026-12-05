@@ -2018,7 +2018,27 @@
         "textPlaceholder": "Double click to edit text",
         "familySeating": "Family Seating",
         "familyTogether": "Keep families together",
-        "manualSeating": "Manual seating order"
+        "manualSeating": "Manual seating order",
+        "moveGuests": {
+          "title": "Move guests",
+          "family": "Whole family",
+          "person": "One person",
+          "othersTitle": "Other guests",
+          "nudge": "Make room",
+          "spread": "Spread evenly",
+          "altPerson": "while dragging: move only that person",
+          "altFamily": "while dragging: move the whole family",
+          "shiftSpread": "while dragging: spread the other guests evenly",
+          "shiftNudge": "while dragging: only make room, keep the others in place",
+          "moving": "Moving: {names}",
+          "hintFamily": "Drag a guest to move their family around the table",
+          "hintPerson": "Drag a guest to move them around the table",
+          "hintNoTable": "Drag tables to position • Click a table to move its guests • Double-click text to edit",
+          "saveError": "Couldn't save the guest positions. Showing the last saved version.",
+          "altNote": "If {alt}-drag moves your browser window, use the “One person” button instead.",
+          "hintTouch": "Drag a guest around the table. Use the buttons to choose who moves and how the others make room.",
+          "hintNoTableTouch": "Drag tables to position • Tap a table to move its guests"
+        }
       },
       "assignment": {
         "title": "Guest Assignment",

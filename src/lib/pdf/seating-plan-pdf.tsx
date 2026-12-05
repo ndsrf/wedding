@@ -19,6 +19,7 @@ import {
   getGuestPos,
   rotatePoint,
   clockwiseAngleFromTop,
+  resolveSeatAngles,
 } from '@/lib/seating/geometry';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -312,8 +313,9 @@ export function computeOrderedTableGuests(
   const rotation = table.rotation || 0;
   const count = table.guests.length;
 
+  const angles = resolveSeatAngles(table, table.guests.map((g) => ({ seat_angle: g.seatAngle })));
   const raw = table.guests.map((guest, i) => {
-    const local = getGuestPos(table, { seat_angle: guest.seatAngle }, i, count, dotGap, labelGap);
+    const local = getGuestPos(table, { seat_angle: angles[i] }, i, count, dotGap, labelGap);
     const dot = rotatePoint(local.gx, local.gy, rotation);
     const lbl = rotatePoint(local.tx, local.ty, rotation);
     const len = Math.hypot(dot.x, dot.y) || 1;

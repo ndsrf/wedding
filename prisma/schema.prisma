@@ -259,6 +259,8 @@ model Wedding {
   couple_table_id                 String?
   couple_member_1_seat_angle      Float?
   couple_member_2_seat_angle      Float?
+  couple_member_1_seat_index      Int?
+  couple_member_2_seat_index      Int?
   customer_id                     String?
   contract_id                     String?            // Originating contract for traceability / billing
   wizard_completed                Boolean            @default(false)
