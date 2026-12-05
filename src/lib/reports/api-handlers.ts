@@ -26,6 +26,7 @@ import {
   executeValidatedSQL,
 } from '@/lib/reports/nl-query';
 import { fetchRsvpProgress, exportRsvpProgress } from '@/lib/reports/rsvp-progress';
+import { exportSeatingPlanPdf } from '@/lib/reports/seating-plan-pdf';
 import type { ExportFormat } from '@/lib/excel/export';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -41,8 +42,8 @@ function fileResponse(buffer: Buffer, mimeType: string, filename: string): NextR
   });
 }
 
-function getFormat(req: NextRequest): ExportFormat | 'json' | null {
-  return req.nextUrl.searchParams.get('format') as ExportFormat | 'json' | null;
+function getFormat(req: NextRequest): ExportFormat | 'json' | 'pdf' | null {
+  return req.nextUrl.searchParams.get('format') as ExportFormat | 'json' | 'pdf' | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -83,6 +84,11 @@ export async function seatingPlanReportHandler(
   weddingId: string,
 ): Promise<NextResponse> {
   const format = getFormat(req);
+  if (format === 'pdf') {
+    const locale = req.nextUrl.searchParams.get('locale');
+    const result = await exportSeatingPlanPdf(weddingId, locale);
+    return fileResponse(result.buffer, result.mimeType, result.filename);
+  }
   if (!format || format === 'json') {
     const data = await fetchSeatingPlan(weddingId);
     return NextResponse.json(data);

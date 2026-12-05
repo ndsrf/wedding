@@ -1810,6 +1810,7 @@
       "title": "Informes",
       "subtitle": "Genera y exporta varios informes para tu boda",
       "viewReport": "Ver Informe",
+      "downloadPdf": "Descargar PDF",
       "generating": "Generando...",
       "downloadError": "Error al descargar el informe. Por favor, inténtalo de nuevo.",
       "infoTitle": "Sobre los Informes",
@@ -1828,6 +1829,10 @@
       "seatingPlan": {
         "title": "Informe del Plan de Asientos",
         "description": "Distribución detallada de los asientos con nombres de los invitados, mesas, restricciones dietéticas y necesidades especiales"
+      },
+      "seatingPlanPdf": {
+        "title": "Plano de Mesas",
+        "description": "PDF para el catering con portada del plano completo y una página por mesa con los invitados, familias y restricciones alimentarias"
       },
       "ageAverage": {
         "title": "Promedio de Edad de los Invitados",

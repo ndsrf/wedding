@@ -1495,6 +1495,7 @@
       "title": "Report",
       "subtitle": "Genera ed esporta vari report per il tuo matrimonio",
       "viewReport": "Visualizza Report",
+      "downloadPdf": "Scarica PDF",
       "generating": "Generazione in corso...",
       "downloadError": "Impossibile scaricare il report. Riprova.",
       "infoTitle": "Informazioni sui Report",
@@ -1513,6 +1514,10 @@
       "seatingPlan": {
         "title": "Report Piano dei Posti",
         "description": "Disposizione dettagliata dei posti con nomi degli ospiti, tavoli, restrizioni alimentari ed esigenze speciali"
+      },
+      "seatingPlanPdf": {
+        "title": "Disposizione Tavoli",
+        "description": "PDF pronto per il catering con copertina dell'intera sala e una pagina per tavolo con posti, famiglie e restrizioni alimentari"
       },
       "ageAverage": {
         "title": "Media Età Ospiti",

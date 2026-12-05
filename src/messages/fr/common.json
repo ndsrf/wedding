@@ -1495,6 +1495,7 @@
       "title": "Rapports",
       "subtitle": "Générer et exporter divers rapports pour votre mariage",
       "viewReport": "Voir le Rapport",
+      "downloadPdf": "Télécharger le PDF",
       "generating": "Génération...",
       "downloadError": "Échec du téléchargement du rapport. Veuillez réessayer.",
       "infoTitle": "À propos des rapports",
@@ -1513,6 +1514,10 @@
       "seatingPlan": {
         "title": "Rapport du Plan de Table",
         "description": "Disposition détaillée des places avec noms des invités, tables, restrictions alimentaires et besoins spéciaux"
+      },
+      "seatingPlanPdf": {
+        "title": "Plan de Table",
+        "description": "PDF prêt pour le traiteur avec une page de couverture du plan complet et une page par table indiquant les places, familles et restrictions alimentaires"
       },
       "ageAverage": {
         "title": "Moyenne d'Âge des Invités",

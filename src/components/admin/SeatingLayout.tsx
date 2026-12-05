@@ -6,117 +6,17 @@ import type { SeatingPlanData, TableWithGuests } from '@/types/api';
 import type { LayoutElement } from '@/types/models';
 import html2canvas from 'html2canvas';
 import ExcelJS from 'exceljs';
+import {
+  BASE_VIEW,
+  GUEST_DOT_GAP,
+  getPerimeterPoint,
+  getGuestPos,
+} from '@/lib/seating/geometry';
 
 interface SeatingLayoutProps {
   data: SeatingPlanData;
   onUpdate: () => void;
   apiBase?: string;
-}
-
-// Distance from the table edge to a guest's dot, and from the dot to its label.
-const GUEST_DOT_GAP = 12;
-const GUEST_LABEL_GAP = 15;
-
-type GuestPos = { gx: number; gy: number; tx: number; ty: number; textAnchor: 'start' | 'middle' | 'end' };
-
-/** Point on a table's perimeter (circle/rectangle/square) along the ray at `angleDeg`, pushed out by `gap`. */
-function getPerimeterPoint(table: TableWithGuests, angleDeg: number, gap: number) {
-  const theta = (angleDeg * Math.PI) / 180;
-  const dx = Math.cos(theta);
-  const dy = Math.sin(theta);
-  const type = table.type || 'circle';
-  const width = table.width || (type === 'rectangle' ? 120 : 80);
-  const height = table.height || (type === 'rectangle' ? 60 : 80);
-
-  if (type === 'circle') {
-    const r = width / 2;
-    return { x: dx * (r + gap), y: dy * (r + gap), dx, dy };
-  }
-
-  // Rectangle/square: scale the ray until it hits the box boundary, then push out by `gap`.
-  const hw = width / 2;
-  const hh = height / 2;
-  let t: number;
-  if (Math.abs(dx) < 1e-6) {
-    t = hh / Math.abs(dy);
-  } else if (Math.abs(dy) < 1e-6) {
-    t = hw / Math.abs(dx);
-  } else {
-    t = Math.min(hw / Math.abs(dx), hh / Math.abs(dy));
-  }
-  return { x: dx * t + dx * gap, y: dy * t + dy * gap, dx, dy };
-}
-
-/** Default evenly-spaced position for guest `i` of `guestCount` around the table (used when no custom seat_angle is set). */
-function getDefaultGuestPos(table: TableWithGuests, i: number, guestCount: number): GuestPos {
-  const type = table.type || 'circle';
-  const width = table.width || (type === 'rectangle' ? 120 : 80);
-  const height = table.height || (type === 'rectangle' ? 60 : 80);
-
-  let gx = 0, gy = 0, tx = 0, ty = 0;
-  let textAnchor: 'start' | 'middle' | 'end' = 'middle';
-
-  if (type === 'circle') {
-    const angle = (i / guestCount) * 2 * Math.PI - Math.PI / 2;
-    gx = Math.cos(angle) * (width / 2 + 10);
-    gy = Math.sin(angle) * (width / 2 + 10);
-    tx = Math.cos(angle) * (width / 2 + 25);
-    ty = Math.sin(angle) * (width / 2 + 25);
-    textAnchor = Math.abs(angle) < Math.PI / 2 ? 'start' : 'end';
-  } else if (type === 'rectangle') {
-    if (i === 0) { // Left short side
-      gx = -width / 2 - 12; gy = 0;
-      tx = gx - 8; ty = gy + 4; textAnchor = 'end';
-    } else if (i === 1) { // Right short side
-      gx = width / 2 + 12; gy = 0;
-      tx = gx + 8; ty = gy + 4; textAnchor = 'start';
-    } else {
-      // The rest on top and bottom
-      const remaining = guestCount - 2;
-      const onTop = Math.ceil(remaining / 2);
-      const idx = i - 2;
-      if (idx < onTop) { // Top long side
-        const spacing = (width - 20) / (onTop > 1 ? onTop - 1 : 1);
-        gx = (onTop > 1) ? (-width / 2 + 10 + idx * spacing) : 0;
-        gy = -height / 2 - 12;
-        tx = gx; ty = gy - 10; textAnchor = 'middle';
-      } else { // Bottom long side
-        const onBottom = remaining - onTop;
-        const bIdx = idx - onTop;
-        const spacing = (width - 20) / (onBottom > 1 ? onBottom - 1 : 1);
-        gx = (onBottom > 1) ? (-width / 2 + 10 + bIdx * spacing) : 0;
-        gy = height / 2 + 12;
-        tx = gx; ty = gy + 18; textAnchor = 'middle';
-      }
-    }
-  } else { // Square
-    const perSide = Math.ceil(guestCount / 4);
-    const side = Math.floor(i / perSide);
-    const sIdx = i % perSide;
-    const spacing = (width - 20) / (perSide > 1 ? perSide - 1 : 1);
-    const offset = (perSide > 1) ? (-width / 2 + 10 + sIdx * spacing) : 0;
-
-    if (side === 0) { gx = offset; gy = -height / 2 - 12; tx = gx; ty = gy - 10; textAnchor = 'middle'; }
-    else if (side === 1) { gx = width / 2 + 12; gy = offset; tx = gx + 8; ty = gy + 4; textAnchor = 'start'; }
-    else if (side === 2) { gx = offset; gy = height / 2 + 12; tx = gx; ty = gy + 18; textAnchor = 'middle'; }
-    else { gx = -width / 2 - 12; gy = offset; tx = gx - 8; ty = gy + 4; textAnchor = 'end'; }
-  }
-
-  return { gx, gy, tx, ty, textAnchor };
-}
-
-/** Effective position of a guest: their custom seat_angle if set, otherwise the default evenly-spaced slot. */
-function getGuestPos(table: TableWithGuests, guest: { seat_angle?: number | null }, i: number, guestCount: number): GuestPos {
-  if (guest.seat_angle === null || guest.seat_angle === undefined) {
-    return getDefaultGuestPos(table, i, guestCount);
-  }
-  const dot = getPerimeterPoint(table, guest.seat_angle, GUEST_DOT_GAP);
-  const label = getPerimeterPoint(table, guest.seat_angle, GUEST_DOT_GAP + GUEST_LABEL_GAP);
-  let textAnchor: 'start' | 'middle' | 'end' = 'middle';
-  if (dot.dx > 0.3) textAnchor = 'start';
-  else if (dot.dx < -0.3) textAnchor = 'end';
-  const tyNudge = dot.dy < -0.3 ? -4 : dot.dy > 0.3 ? 8 : 4;
-  return { gx: dot.x, gy: dot.y, tx: label.x, ty: label.y + tyNudge, textAnchor };
 }
 
 /** Converts a global SVG point to a table's local (unrotated, centered-on-table) coordinates. */
@@ -128,10 +28,9 @@ function globalToLocal(table: TableWithGuests, gx: number, gy: number) {
   return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
 }
 
-const BASE_VIEW = { x: 0, y: 0, w: 1200, h: 800 };
 const MIN_VIEW_W = 240;
 
-type View = typeof BASE_VIEW;
+type View = { x: number; y: number; w: number; h: number };
 
 /** Keeps the 3:2 aspect ratio, limits zoom, and keeps the view inside the canvas. */
 function clampView(v: View): View {

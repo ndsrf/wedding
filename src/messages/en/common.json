@@ -1813,6 +1813,7 @@
       "title": "Reports",
       "subtitle": "Generate and export various reports for your wedding",
       "viewReport": "View Report",
+      "downloadPdf": "Download PDF",
       "generating": "Generating...",
       "downloadError": "Failed to download report. Please try again.",
       "infoTitle": "About Reports",
@@ -1831,6 +1832,10 @@
       "seatingPlan": {
         "title": "Seating Plan Report",
         "description": "Detailed seating arrangement with guest names, tables, dietary restrictions, and special needs"
+      },
+      "seatingPlanPdf": {
+        "title": "Seating Plan",
+        "description": "Catering-ready PDF with a full seating plan cover page and one page per table showing seats, families, and dietary restrictions"
       },
       "ageAverage": {
         "title": "Guest Age Average",
