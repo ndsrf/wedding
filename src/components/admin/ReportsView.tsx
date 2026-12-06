@@ -28,12 +28,19 @@ import {
   ChevronUp,
   ShieldCheck,
   TrendingUp,
+  FileDown,
 } from 'lucide-react';
 import { RsvpProgressChart, type RsvpProgressData } from '@/components/admin/RsvpProgressChart';
 import { RsvpStatusChart } from '@/components/admin/RsvpStatusChart';
 
-type ReportType = 'attendees' | 'guests-per-admin' | 'seating-plan' | 'age-average' | 'rsvp-progress';
-type ExportFormat = 'xlsx' | 'csv' | 'json';
+type ReportType =
+  | 'attendees'
+  | 'guests-per-admin'
+  | 'seating-plan'
+  | 'seating-plan-pdf'
+  | 'age-average'
+  | 'rsvp-progress';
+type ExportFormat = 'xlsx' | 'csv' | 'json' | 'pdf';
 
 interface ReportConfig {
   id: ReportType;
@@ -42,6 +49,7 @@ interface ReportConfig {
   icon: React.ReactNode;
   colorClass: string;
   endpoint: string;
+  pdfOnly?: boolean;
 }
 
 interface NLResult {
@@ -122,6 +130,15 @@ export function ReportsView({ apiBasePath = '/api/admin/reports' }: ReportsViewP
       endpoint: `${apiBasePath}/seating-plan`,
     },
     {
+      id: 'seating-plan-pdf',
+      title: t('admin.reports.seatingPlanPdf.title'),
+      description: t('admin.reports.seatingPlanPdf.description'),
+      icon: <FileDown className="h-6 w-6" />,
+      colorClass: 'teal',
+      endpoint: `${apiBasePath}/seating-plan`,
+      pdfOnly: true,
+    },
+    {
       id: 'age-average',
       title: t('admin.reports.ageAverage.title'),
       description: t('admin.reports.ageAverage.description'),
@@ -179,6 +196,13 @@ export function ReportsView({ apiBasePath = '/api/admin/reports' }: ReportsViewP
         border: 'border-rose-200',
         hover: 'hover:bg-rose-100',
         ring: 'focus:ring-rose-500',
+      },
+      teal: {
+        bg: 'bg-teal-100',
+        text: 'text-teal-700',
+        border: 'border-teal-200',
+        hover: 'hover:bg-teal-100',
+        ring: 'focus:ring-teal-500',
       },
     };
     return colorMap[colorClass] || colorMap.purple;
@@ -796,34 +820,49 @@ export function ReportsView({ apiBasePath = '/api/admin/reports' }: ReportsViewP
                 <p className="text-sm text-gray-600 mb-6">{report.description}</p>
 
                 <div className="space-y-3">
-                  <button
-                    onClick={() => handleView(report)}
-                    disabled={loadingData}
-                    className={`w-full flex items-center justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 ${colors.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
-                  >
-                    <Eye className="h-4 w-4 mr-2" />
-                    {t('admin.reports.viewReport')}
-                  </button>
-
-                  <div className="grid grid-cols-2 gap-2">
+                  {report.pdfOnly ? (
                     <button
-                      onClick={() => handleDownload(report, 'xlsx')}
-                      disabled={downloading === `${report.id}-xlsx`}
-                      className={`flex items-center justify-center px-3 py-2 border ${colors.border} rounded-md text-sm font-medium ${colors.text} ${colors.bg} ${colors.hover} focus:outline-none focus:ring-2 focus:ring-offset-2 ${colors.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
+                      onClick={() => handleDownload(report, 'pdf')}
+                      disabled={downloading === `${report.id}-pdf`}
+                      className={`w-full flex items-center justify-center px-4 py-2.5 border ${colors.border} rounded-md shadow-sm text-sm font-medium ${colors.text} ${colors.bg} ${colors.hover} focus:outline-none focus:ring-2 focus:ring-offset-2 ${colors.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
                     >
-                      <Download className="h-4 w-4 mr-1" />
-                      {downloading === `${report.id}-xlsx` ? '...' : 'Excel'}
+                      <Download className="h-4 w-4 mr-2" />
+                      {downloading === `${report.id}-pdf`
+                        ? t('admin.reports.generating')
+                        : t('admin.reports.downloadPdf')}
                     </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => handleView(report)}
+                        disabled={loadingData}
+                        className={`w-full flex items-center justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 ${colors.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
+                      >
+                        <Eye className="h-4 w-4 mr-2" />
+                        {t('admin.reports.viewReport')}
+                      </button>
 
-                    <button
-                      onClick={() => handleDownload(report, 'csv')}
-                      disabled={downloading === `${report.id}-csv`}
-                      className={`flex items-center justify-center px-3 py-2 border ${colors.border} rounded-md text-sm font-medium ${colors.text} ${colors.bg} ${colors.hover} focus:outline-none focus:ring-2 focus:ring-offset-2 ${colors.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
-                    >
-                      <Download className="h-4 w-4 mr-1" />
-                      {downloading === `${report.id}-csv` ? '...' : 'CSV'}
-                    </button>
-                  </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => handleDownload(report, 'xlsx')}
+                          disabled={downloading === `${report.id}-xlsx`}
+                          className={`flex items-center justify-center px-3 py-2 border ${colors.border} rounded-md text-sm font-medium ${colors.text} ${colors.bg} ${colors.hover} focus:outline-none focus:ring-2 focus:ring-offset-2 ${colors.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          <Download className="h-4 w-4 mr-1" />
+                          {downloading === `${report.id}-xlsx` ? '...' : 'Excel'}
+                        </button>
+
+                        <button
+                          onClick={() => handleDownload(report, 'csv')}
+                          disabled={downloading === `${report.id}-csv`}
+                          className={`flex items-center justify-center px-3 py-2 border ${colors.border} rounded-md text-sm font-medium ${colors.text} ${colors.bg} ${colors.hover} focus:outline-none focus:ring-2 focus:ring-offset-2 ${colors.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          <Download className="h-4 w-4 mr-1" />
+                          {downloading === `${report.id}-csv` ? '...' : 'CSV'}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

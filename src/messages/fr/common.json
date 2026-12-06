@@ -1495,6 +1495,7 @@
       "title": "Rapports",
       "subtitle": "Générer et exporter divers rapports pour votre mariage",
       "viewReport": "Voir le Rapport",
+      "downloadPdf": "Télécharger le PDF",
       "generating": "Génération...",
       "downloadError": "Échec du téléchargement du rapport. Veuillez réessayer.",
       "infoTitle": "À propos des rapports",
@@ -1513,6 +1514,10 @@
       "seatingPlan": {
         "title": "Rapport du Plan de Table",
         "description": "Disposition détaillée des places avec noms des invités, tables, restrictions alimentaires et besoins spéciaux"
+      },
+      "seatingPlanPdf": {
+        "title": "Plan de Table",
+        "description": "PDF prêt pour le traiteur avec une page de couverture du plan complet et une page par table indiquant les places, familles et restrictions alimentaires"
       },
       "ageAverage": {
         "title": "Moyenne d'Âge des Invités",
@@ -1666,6 +1671,48 @@
         "actions": "Actions",
         "save": "Enregistrer Tables",
         "saving": "Enregistrement..."
+      },
+      "layout": {
+        "title": "Plan de salle",
+        "unplacedTables": "Tables non placées",
+        "canvasActions": {
+          "title": "Outils",
+          "drawLine": "Tracer une ligne",
+          "addText": "Ajouter du texte",
+          "clear": "Tout effacer",
+          "delete": "Supprimer la sélection",
+          "save": "Enregistrer le plan",
+          "export": "Exporter vers Excel",
+          "rotate": "Pivoter de 90°",
+          "reset": "Réinitialiser",
+          "resetGuestPositions": "Revenir à la disposition automatique"
+        },
+        "showNames": "Afficher les noms des invités",
+        "guestSeats": "Places des invités",
+        "textPlaceholder": "Double-cliquez pour modifier le texte",
+        "familySeating": "Placement des familles",
+        "familyTogether": "Garder les familles ensemble",
+        "manualSeating": "Ordre manuel des places",
+        "moveGuests": {
+          "title": "Déplacer les invités",
+          "family": "Toute la famille",
+          "person": "Une personne",
+          "othersTitle": "Autres invités",
+          "nudge": "Faire de la place",
+          "spread": "Répartir",
+          "altPerson": "en glissant : déplacer seulement cette personne",
+          "altFamily": "en glissant : déplacer toute la famille",
+          "shiftSpread": "en glissant : répartir les autres invités",
+          "shiftNudge": "en glissant : faire seulement de la place, les autres restent",
+          "moving": "Déplacement : {names}",
+          "hintFamily": "Faites glisser un invité pour déplacer sa famille autour de la table",
+          "hintPerson": "Faites glisser un invité pour le déplacer autour de la table",
+          "hintNoTable": "Faites glisser les tables pour les placer • Cliquez sur une table pour déplacer ses invités • Double-cliquez sur un texte pour le modifier",
+          "saveError": "Impossible d'enregistrer les places. Affichage de la dernière version enregistrée.",
+          "altNote": "Si {alt} + glisser déplace la fenêtre du navigateur, utilisez plutôt le bouton « Une personne ».",
+          "hintTouch": "Faites glisser un invité autour de la table. Les boutons permettent de choisir qui bouge et comment les autres font de la place.",
+          "hintNoTableTouch": "Faites glisser les tables pour les placer • Touchez une table pour déplacer ses invités"
+        }
       },
       "assignment": {
         "title": "Assignation des Invités",

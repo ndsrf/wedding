@@ -1495,6 +1495,7 @@
       "title": "Berichte",
       "subtitle": "Generieren und exportieren Sie verschiedene Berichte für Ihre Hochzeit",
       "viewReport": "Bericht anzeigen",
+      "downloadPdf": "PDF herunterladen",
       "generating": "Wird generiert...",
       "downloadError": "Fehler beim Herunterladen des Berichts. Bitte versuchen Sie es erneut.",
       "infoTitle": "Über Berichte",
@@ -1513,6 +1514,10 @@
       "seatingPlan": {
         "title": "Sitzplan-Bericht",
         "description": "Detaillierte Sitzordnung mit Gästenamen, Tischen, Ernährungsbeschränkungen und besonderen Bedürfnissen"
+      },
+      "seatingPlanPdf": {
+        "title": "Sitzplan",
+        "description": "Catering-fähiges PDF mit Deckblatt des gesamten Sitzplans und einer Seite pro Tisch inklusive Plätzen, Familien und Ernährungshinweisen"
       },
       "ageAverage": {
         "title": "Durchschnittsalter der Gäste",
@@ -1666,6 +1671,48 @@
         "actions": "Aktionen",
         "save": "Tische speichern",
         "saving": "Speichern..."
+      },
+      "layout": {
+        "title": "Raumplan",
+        "unplacedTables": "Nicht platzierte Tische",
+        "canvasActions": {
+          "title": "Werkzeuge",
+          "drawLine": "Linie zeichnen",
+          "addText": "Text hinzufügen",
+          "clear": "Alles löschen",
+          "delete": "Auswahl löschen",
+          "save": "Plan speichern",
+          "export": "Nach Excel exportieren",
+          "rotate": "Um 90° drehen",
+          "reset": "Zurücksetzen",
+          "resetGuestPositions": "Zur automatischen Anordnung zurückkehren"
+        },
+        "showNames": "Gästenamen anzeigen",
+        "guestSeats": "Sitzplätze",
+        "textPlaceholder": "Doppelklicken, um den Text zu bearbeiten",
+        "familySeating": "Familienplatzierung",
+        "familyTogether": "Familien zusammenhalten",
+        "manualSeating": "Manuelle Sitzreihenfolge",
+        "moveGuests": {
+          "title": "Gäste verschieben",
+          "family": "Ganze Familie",
+          "person": "Eine Person",
+          "othersTitle": "Andere Gäste",
+          "nudge": "Platz machen",
+          "spread": "Gleichmäßig verteilen",
+          "altPerson": "beim Ziehen: nur diese Person verschieben",
+          "altFamily": "beim Ziehen: die ganze Familie verschieben",
+          "shiftSpread": "beim Ziehen: die anderen Gäste gleichmäßig verteilen",
+          "shiftNudge": "beim Ziehen: nur Platz machen, die anderen bleiben",
+          "moving": "Verschiebe: {names}",
+          "hintFamily": "Ziehen Sie einen Gast, um seine Familie um den Tisch zu bewegen",
+          "hintPerson": "Ziehen Sie einen Gast, um ihn um den Tisch zu bewegen",
+          "hintNoTable": "Tische ziehen zum Platzieren • Tisch anklicken, um seine Gäste zu verschieben • Text doppelklicken zum Bearbeiten",
+          "saveError": "Die Sitzplätze konnten nicht gespeichert werden. Es wird der zuletzt gespeicherte Stand angezeigt.",
+          "altNote": "Wenn {alt}+Ziehen das Browserfenster verschiebt, verwenden Sie stattdessen die Schaltfläche „Eine Person“.",
+          "hintTouch": "Ziehen Sie einen Gast um den Tisch. Mit den Schaltflächen wählen Sie, wer sich bewegt und wie die anderen Platz machen.",
+          "hintNoTableTouch": "Tische ziehen zum Platzieren • Tisch antippen, um seine Gäste zu verschieben"
+        }
       },
       "assignment": {
         "title": "Gastzuweisung",

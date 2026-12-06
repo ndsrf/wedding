@@ -1810,6 +1810,7 @@
       "title": "Informes",
       "subtitle": "Genera y exporta varios informes para tu boda",
       "viewReport": "Ver Informe",
+      "downloadPdf": "Descargar PDF",
       "generating": "Generando...",
       "downloadError": "Error al descargar el informe. Por favor, inténtalo de nuevo.",
       "infoTitle": "Sobre los Informes",
@@ -1828,6 +1829,10 @@
       "seatingPlan": {
         "title": "Informe del Plan de Asientos",
         "description": "Distribución detallada de los asientos con nombres de los invitados, mesas, restricciones dietéticas y necesidades especiales"
+      },
+      "seatingPlanPdf": {
+        "title": "Plano de Mesas",
+        "description": "PDF para el catering con portada del plano completo y una página por mesa con los invitados, familias y restricciones alimentarias"
       },
       "ageAverage": {
         "title": "Promedio de Edad de los Invitados",
@@ -2001,13 +2006,36 @@
           "delete": "Eliminar Seleccionado",
           "save": "Guardar Diseño",
           "export": "Exportar a Excel",
-          "rotate": "Rotar 90°"
+          "rotate": "Rotar 90°",
+          "reset": "Restablecer",
+          "resetGuestPositions": "Restablecer a la disposición automática"
         },
         "showNames": "Mostrar nombres de invitados",
+        "guestSeats": "Asientos de Invitados",
         "textPlaceholder": "Doble clic para editar texto",
         "familySeating": "Asientos por Familia",
         "familyTogether": "Mantener familias juntas",
-        "manualSeating": "Orden de asientos manual"
+        "manualSeating": "Orden de asientos manual",
+        "moveGuests": {
+          "title": "Mover invitados",
+          "family": "Toda la familia",
+          "person": "Una persona",
+          "othersTitle": "Resto de invitados",
+          "nudge": "Hacer sitio",
+          "spread": "Repartir",
+          "altPerson": "al arrastrar: mover solo a esa persona",
+          "altFamily": "al arrastrar: mover a toda la familia",
+          "shiftSpread": "al arrastrar: repartir al resto por igual",
+          "shiftNudge": "al arrastrar: solo hacer sitio, el resto no se mueve",
+          "moving": "Moviendo: {names}",
+          "hintFamily": "Arrastra a un invitado para mover a su familia alrededor de la mesa",
+          "hintPerson": "Arrastra a un invitado para moverlo alrededor de la mesa",
+          "hintNoTable": "Arrastra las mesas para colocarlas • Haz clic en una mesa para mover a sus invitados • Doble clic en un texto para editarlo",
+          "saveError": "No se han podido guardar las posiciones. Se muestra la última versión guardada.",
+          "altNote": "Si al arrastrar con {alt} se mueve la ventana del navegador, usa el botón «Una persona».",
+          "hintTouch": "Arrastra a un invitado alrededor de la mesa. Con los botones eliges quién se mueve y cómo se apartan los demás.",
+          "hintNoTableTouch": "Arrastra las mesas para colocarlas • Toca una mesa para mover a sus invitados"
+        }
       },
       "assignment": {
         "title": "Asignación de Invitados",

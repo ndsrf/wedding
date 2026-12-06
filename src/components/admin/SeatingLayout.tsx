@@ -1,11 +1,22 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import type { SeatingPlanData, TableWithGuests } from '@/types/api';
 import type { LayoutElement } from '@/types/models';
 import html2canvas from 'html2canvas';
 import ExcelJS from 'exceljs';
+import { BASE_VIEW, getGuestPos, getTableDimensions, resolveSeatAngles, rotatePoint } from '@/lib/seating/geometry';
+import { layoutSeatLabels, orientLabel } from '@/lib/seating/labels';
+import {
+  arrangeSeats,
+  clockwiseOrder,
+  currentSeatAngles,
+  familyBlock,
+  familyGroups,
+  seatSpacing,
+  type ArrangeMode,
+} from '@/lib/seating/arrange';
 
 interface SeatingLayoutProps {
   data: SeatingPlanData;
@@ -13,13 +24,110 @@ interface SeatingLayoutProps {
   apiBase?: string;
 }
 
+/** Converts a global SVG point to a table's local (unrotated, centered-on-table) coordinates. */
+function globalToLocal(table: TableWithGuests, gx: number, gy: number) {
+  const rot = ((table.rotation || 0) * Math.PI) / 180;
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const dx = gx - (table.x ?? 0);
+  const dy = gy - (table.y ?? 0);
+  return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
+}
+
+const MIN_VIEW_W = 240;
+
+/** How close (screen pixels) a press must be to a guest dot to grab it — about a fingertip. */
+const GUEST_GRAB_RADIUS_PX = 24;
+
+/** Is a point (local table coordinates) inside the table shape? */
+function insideTable(table: TableWithGuests, lx: number, ly: number) {
+  const { type, width, height } = getTableDimensions(table);
+  if (type === 'circle') return Math.hypot(lx, ly) < width / 2;
+  return Math.abs(lx) <= width / 2 && Math.abs(ly) <= height / 2;
+}
+
+/** Local angle (degrees, 0 = right, clockwise) of a global SVG point around a table's centre. */
+function localAngle(table: TableWithGuests, gx: number, gy: number) {
+  const local = globalToLocal(table, gx, gy);
+  return ((Math.atan2(local.y, local.x) * 180) / Math.PI + 360) % 360;
+}
+
+/** Where a guest's name (and its leader line, if it moved) goes, relative to the guest's dot in the table's frame. */
+interface NameOffset {
+  name: { x: number; y: number };
+  anchor: 'start' | 'middle' | 'end';
+  leader: { x: number; y: number } | null;
+}
+
+type GuestDrag = {
+  tableId: string;
+  grabbedId: string;
+  /** Pointer angle when the drag started. */
+  startAngle: number;
+  /** Every guest's angle when the drag started. */
+  angles: Map<string, number>;
+  /** Families sitting together when the drag started (worked out on first use). */
+  groups?: string[][];
+  delta: number;
+  moved: boolean;
+  alt: boolean;
+  shift: boolean;
+};
+
+type GuestPreview = { tableId: string; angles: Map<string, number>; blockIds: string[] };
+
+type View = { x: number; y: number; w: number; h: number };
+
+/** Keeps the 3:2 aspect ratio, limits zoom, and keeps the view inside the canvas. */
+function clampView(v: View): View {
+  const w = Math.min(BASE_VIEW.w, Math.max(MIN_VIEW_W, v.w));
+  const h = (w * BASE_VIEW.h) / BASE_VIEW.w;
+  return {
+    w,
+    h,
+    x: Math.min(BASE_VIEW.w - w, Math.max(0, v.x)),
+    y: Math.min(BASE_VIEW.h - h, Math.max(0, v.y)),
+  };
+}
+
+/** SVG units per screen pixel plus the letterbox offsets (preserveAspectRatio="meet"). */
+function viewMetrics(v: View, rect: DOMRect) {
+  const upp = 1 / Math.min(rect.width / v.w, rect.height / v.h);
+  return { upp, ox: (rect.width - v.w / upp) / 2, oy: (rect.height - v.h / upp) / 2 };
+}
+
 export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }: SeatingLayoutProps) {
   const t = useTranslations();
   const [tables, setTables] = useState<TableWithGuests[]>(data.tables);
   const [elements, setElements] = useState<LayoutElement[]>(data.layout_elements || []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [dragMode, setDragMode] = useState<'none' | 'table' | 'element' | 'draw' | 'text' | 'guest'>('none');
-  const [draggedGuest, setDraggedGuest] = useState<{ tableId: string; guestId: string } | null>(null);
+  const [dragMode, setDragMode] = useState<'none' | 'table' | 'element' | 'draw' | 'text' | 'guest' | 'pan'>('none');
+  const guestDragRef = useRef<GuestDrag | null>(null);
+  const [guestPreview, setGuestPreview] = useState<GuestPreview | null>(null);
+  const [hoveredGuest, setHoveredGuest] = useState<{ tableId: string; guestId: string } | null>(null);
+  // Defaults for the drag; holding Alt / Shift flips them while dragging.
+  const [moveScope, setMoveScope] = useState<'family' | 'person'>('family');
+  const [othersMode, setOthersMode] = useState<ArrangeMode>('nudge');
+  const [saveError, setSaveError] = useState(false);
+  const [altHeld, setAltHeld] = useState(false);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  // Name layout per table, reused across re-renders (pointer moves) until its seats or shape change.
+  const nameLayoutCacheRef = useRef(new Map<string, { key: string; offsets: Map<string, NameOffset> }>());
+  const pendingSavesRef = useRef(0);
+  const saveFailedRef = useRef(false);
+  const guestsChangedRef = useRef(false);
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+  const altKeyLabel = isMac ? '⌥ Option' : 'Alt';
+  // Touch screens have no Alt/Shift: hints talk about the buttons instead.
+  const [isTouch, setIsTouch] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(pointer: coarse)');
+    const update = () => setIsTouch(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
   const [showNames, setShowNames] = useState(true);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [currentLine, setCurrentLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
@@ -27,12 +135,28 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
   const svgRef = useRef<SVGSVGElement>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
-  const viewBox = { x: 0, y: 0, w: 1200, h: 800 };
+  const viewBox = BASE_VIEW;
+  const [view, setView] = useState<View>(BASE_VIEW);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const panRef = useRef<{ clientX: number; clientY: number; view0: View } | null>(null);
+  const pinchRef = useRef<{ d0: number; view0: View; anchor: { x: number; y: number } } | null>(null);
 
+  // Fresh data from the server: take its guests, but keep table positions/shapes the user hasn't saved yet.
   useEffect(() => {
-    setTables(data.tables);
-    setElements(data.layout_elements || []);
-  }, [data.tables, data.layout_elements]);
+    setTables(prev => data.tables.map(st => {
+      const local = prev.find(t => t.id === st.id);
+      return local
+        ? { ...st, x: local.x, y: local.y, rotation: local.rotation, color: local.color, width: local.width, height: local.height }
+        : st;
+    }));
+  }, [data.tables]);
+
+  // Guest moves are saved straight away, but the parent's copy of the data isn't refreshed while this
+  // tab is open (a refresh would overwrite unsaved table moves). Refresh it when leaving the tab so the
+  // other tabs, and this one when it comes back, show the saved seats.
+  useEffect(() => () => {
+    if (guestsChangedRef.current) void saveQueueRef.current.then(() => onUpdateRef.current());
+  }, []);
 
   const getSvgCoords = (e: React.PointerEvent | PointerEvent) => {
     if (!svgRef.current) return { x: 0, y: 0 };
@@ -41,6 +165,49 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
     pt.y = e.clientY;
     const transformed = pt.matrixTransform(svgRef.current.getScreenCTM()?.inverse());
     return { x: transformed.x, y: transformed.y };
+  };
+
+  // Two-finger pinch/pan: registered in the capture phase so it also sees presses on tables and guests.
+  const handlePointerDownCapture = (e: React.PointerEvent) => {
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size !== 2 || !svgRef.current) return;
+
+    e.stopPropagation();
+    // A second finger cancels whatever the first one started
+    if (dragMode === 'table' || dragMode === 'element' || dragMode === 'guest' || dragMode === 'pan') setDragMode('none');
+    panRef.current = null;
+    clearGuestDrag();
+    setDragStart(null);
+    setCurrentLine(null);
+
+    const [a, b] = Array.from(pointersRef.current.values());
+    const rect = svgRef.current.getBoundingClientRect();
+    const m = viewMetrics(view, rect);
+    const mx = (a.x + b.x) / 2 - rect.left;
+    const my = (a.y + b.y) / 2 - rect.top;
+    pinchRef.current = {
+      d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      view0: view,
+      anchor: { x: view.x + (mx - m.ox) * m.upp, y: view.y + (my - m.oy) * m.upp },
+    };
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    setDragMode('none');
+    clearGuestDrag();
+    setDragStart(null);
+    setCurrentLine(null);
+  };
+
+  const zoomBy = (factor: number) => {
+    setView(v => clampView({
+      w: v.w * factor,
+      h: v.h * factor,
+      x: v.x + (v.w - v.w * factor) / 2,
+      y: v.y + (v.h - v.h * factor) / 2,
+    }));
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -68,6 +235,39 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
       setSelectedId(newText.id);
       setDragMode('none');
       return;
+    }
+
+    // A press near a guest dot grabs that guest if their table is selected, or selects their table
+    // if not. Dots are tiny on a phone, so this uses a fingertip-sized radius in screen pixels
+    // rather than the dot itself. Presses well inside a table still go to the table.
+    if (svgRef.current) {
+      const { upp } = viewMetrics(view, svgRef.current.getBoundingClientRect());
+      const reach = Math.max(GUEST_GRAB_RADIUS_PX * upp, 10);
+      let hit: { table: TableWithGuests; guestId: string; dist: number; inside: boolean } | null = null;
+      for (const tb of tables) {
+        if (tb.x === null || tb.y === null || tb.assigned_guests.length === 0) continue;
+        const local = globalToLocal(tb, coords.x, coords.y);
+        const inside = insideTable(tb, local.x, local.y);
+        const resolved = resolveSeatAngles(tb, tb.assigned_guests);
+        tb.assigned_guests.forEach((g, i) => {
+          const { gx, gy } = getGuestPos(tb, { seat_angle: resolved[i] }, i, tb.assigned_guests.length);
+          const dist = Math.hypot(local.x - gx, local.y - gy);
+          // The selected table wins ties, so its guests stay easy to grab next to another table.
+          const score = dist - (tb.id === selectedId ? 0.01 : 0);
+          if (dist <= reach && (!inside || dist <= 10) && (!hit || score < hit.dist)) {
+            hit = { table: tb, guestId: g.id, dist: score, inside };
+          }
+        });
+      }
+      const found = hit as { table: TableWithGuests; guestId: string } | null;
+      if (found) {
+        if (found.table.id === selectedId) {
+          startGuestDrag(e, found.table, found.guestId);
+        } else {
+          setSelectedId(found.table.id); // dragging becomes available on the next press
+        }
+        return;
+      }
     }
 
     // Check if clicked a table
@@ -108,10 +308,36 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
     }
 
     setSelectedId(null);
+    // Empty space: drag to pan the (zoomed) view
+    panRef.current = { clientX: e.clientX, clientY: e.clientY, view0: view };
+    setDragMode('pan');
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinchRef.current && pointersRef.current.size >= 2 && svgRef.current) {
+      const { d0, view0, anchor } = pinchRef.current;
+      const [a, b] = Array.from(pointersRef.current.values());
+      const scale = d0 / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
+      const rect = svgRef.current.getBoundingClientRect();
+      const w = Math.min(BASE_VIEW.w, Math.max(MIN_VIEW_W, view0.w * scale));
+      const next: View = { x: 0, y: 0, w, h: (w * BASE_VIEW.h) / BASE_VIEW.w };
+      const m = viewMetrics(next, rect);
+      const mx = (a.x + b.x) / 2 - rect.left;
+      const my = (a.y + b.y) / 2 - rect.top;
+      // Keep the point that was under the fingers at gesture start under them now (zoom + pan)
+      setView(clampView({ ...next, x: anchor.x - (mx - m.ox) * m.upp, y: anchor.y - (my - m.oy) * m.upp }));
+      return;
+    }
     if (dragMode === 'none') return;
+    if (dragMode === 'pan' && panRef.current && svgRef.current) {
+      const { clientX, clientY, view0 } = panRef.current;
+      const { upp } = viewMetrics(view0, svgRef.current.getBoundingClientRect());
+      setView(clampView({ ...view0, x: view0.x - (e.clientX - clientX) * upp, y: view0.y - (e.clientY - clientY) * upp }));
+      return;
+    }
     const coords = getSvgCoords(e);
 
     if (dragMode === 'draw' && currentLine) {
@@ -121,108 +347,49 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
         t.id === selectedId ? { ...t, x: coords.x - dragStart.x, y: coords.y - dragStart.y } : t
       ));
     } else if (dragMode === 'element' && selectedId && dragStart) {
-      setElements(elements.map(el => 
+      setElements(elements.map(el =>
         el.id === selectedId ? { ...el, x: coords.x - dragStart.x, y: coords.y - dragStart.y } : el
       ));
+    } else if (dragMode === 'guest' && guestDragRef.current) {
+      const drag = guestDragRef.current;
+      const table = tables.find(t => t.id === drag.tableId);
+      if (table) {
+        trackGuestPointer(drag, table, coords, e);
+        updateGuestPreview();
+      }
     }
   };
 
   const handlePointerUp = async (e: React.PointerEvent) => {
-    (e.target as Element).releasePointerCapture(e.pointerId);
-    const coords = getSvgCoords(e);
+    pointersRef.current.delete(e.pointerId);
+    if (pinchRef.current) {
+      if (pointersRef.current.size < 2) pinchRef.current = null;
+      return;
+    }
+    try { (e.target as Element).releasePointerCapture(e.pointerId); } catch { /* already released */ }
 
-    if (dragMode === 'guest' && draggedGuest) {
-      // Find if we dropped over another guest in the same table
-      const targetTable = tables.find(t => t.id === draggedGuest.tableId);
-      if (targetTable) {
-        // Find which guest we dropped on
-        // We need to re-calculate their positions or use a hit-test
-        // For simplicity, we'll check proximity to all guests in that table
-        const width = targetTable.width || (targetTable.type === 'rectangle' ? 120 : 80);
-        const height = targetTable.height || (targetTable.type === 'rectangle' ? 60 : 80);
-        
-        let targetGuestId: string | null = null;
-        
-        targetTable.assigned_guests.forEach((g, i) => {
-          if (g.id === draggedGuest.guestId) return;
-          
-          // Calculate this guest's position relative to table center
-          let gx = 0, gy = 0;
-          const guestCount = targetTable.assigned_guests.length;
-          const type = targetTable.type || 'circle';
-
-          if (type === 'circle') {
-            const angle = (i / guestCount) * 2 * Math.PI - Math.PI / 2;
-            gx = Math.cos(angle) * (width/2 + 10);
-            gy = Math.sin(angle) * (width/2 + 10);
-          } else if (type === 'rectangle') {
-            if (i === 0) { gx = -width/2 - 12; gy = 0; }
-            else if (i === 1) { gx = width/2 + 12; gy = 0; }
-            else {
-              const remaining = guestCount - 2;
-              const onTop = Math.ceil(remaining / 2);
-              const idx = i - 2;
-              if (idx < onTop) {
-                const spacing = (width - 20) / (onTop > 1 ? onTop - 1 : 1);
-                gx = (onTop > 1) ? (-width/2 + 10 + idx * spacing) : 0;
-                gy = -height/2 - 12;
-              } else {
-                const onBottom = remaining - onTop;
-                const bIdx = idx - onTop;
-                const spacing = (width - 20) / (onBottom > 1 ? onBottom - 1 : 1);
-                gx = (onBottom > 1) ? (-width/2 + 10 + bIdx * spacing) : 0;
-                gy = height/2 + 12;
-              }
-            }
-          } else { // Square
-            const perSide = Math.ceil(guestCount / 4);
-            const side = Math.floor(i / perSide);
-            const sIdx = i % perSide;
-            const spacing = (width - 20) / (perSide > 1 ? perSide - 1 : 1);
-            const offset = (perSide > 1) ? (-width/2 + 10 + sIdx * spacing) : 0;
-            if (side === 0) { gx = offset; gy = -height/2 - 12; }
-            else if (side === 1) { gx = width/2 + 12; gy = offset; }
-            else if (side === 2) { gx = offset; gy = height/2 + 12; }
-            else { gx = -width/2 - 12; gy = offset; }
-          }
-
-          // Transform back to global SVG space
-          // This is a simplified hit test
-          const tableX = targetTable.x ?? 0;
-          const tableY = targetTable.y ?? 0;
-          const dist = Math.sqrt(Math.pow(coords.x - (tableX + gx), 2) + Math.pow(coords.y - (tableY + gy), 2));
-          if (dist < 20) {
-            targetGuestId = g.id;
-          }
-        });
-
-        if (targetGuestId) {
-          // Swap them
-          const newGuests = [...targetTable.assigned_guests];
-          const idx1 = newGuests.findIndex(g => g.id === draggedGuest.guestId);
-          const idx2 = newGuests.findIndex(g => g.id === targetGuestId);
-          if (idx1 !== -1 && idx2 !== -1) {
-            [newGuests[idx1], newGuests[idx2]] = [newGuests[idx2], newGuests[idx1]];
-            setTables(tables.map(t => t.id === targetTable.id ? { ...t, assigned_guests: newGuests } : t));
-            
-            // Save to DB
-            try {
-              await fetch(apiBase, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  assignments: newGuests.map((g, i) => ({
-                    guest_id: g.id,
-                    table_id: targetTable.id,
-                    seat_index: i
-                  }))
-                })
-              });
-            } catch (err) { console.error(err); }
-          }
-        }
+    if (dragMode === 'guest') {
+      const drag = guestDragRef.current;
+      const table = drag && tables.find(t => t.id === drag.tableId);
+      if (drag && table) {
+        // Use the release point itself: the preview state may not have caught up with the last move yet.
+        trackGuestPointer(drag, table, getSvgCoords(e), e);
       }
-      setDraggedGuest(null);
+      const final = drag && table && drag.moved ? computeGuestPreview(drag, table) : null;
+      if (drag && table && final) {
+        const order = clockwiseOrder(final.angles);
+        const newGuests = order
+          .map(id => table.assigned_guests.find(g => g.id === id))
+          .filter((g): g is TableWithGuests['assigned_guests'][number] => !!g)
+          .map(g => ({ ...g, seat_angle: final.angles.get(g.id) ?? null }));
+        setTables(tables.map(t => t.id === table.id ? { ...t, assigned_guests: newGuests } : t));
+        queueGuestSave(table.id, newGuests);
+      }
+      // Reset drag state synchronously (don't wait for the save) so the preview stops following the mouse
+      clearGuestDrag();
+      setDragMode('none');
+      setDragStart(null);
+      return;
     }
 
     if (dragMode === 'draw' && currentLine) {
@@ -243,6 +410,7 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
       setDragMode('none');
     }
     setDragStart(null);
+    panRef.current = null;
   };
 
   const deleteSelected = () => {
@@ -256,6 +424,7 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
   const handleSave = async () => {
     setSaving(true);
     try {
+      await saveQueueRef.current; // let pending guest moves land first, so the refresh below includes them
       const response = await fetch(`${apiBase}/layout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -345,44 +514,229 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
     [elements, selectedId]
   );
 
-  const moveGuest = async (tableId: string, guestId: string, direction: 'up' | 'down') => {
-    const table = tables.find(t => t.id === tableId);
-    if (!table) return;
-
-    const guests = [...table.assigned_guests];
-    const index = guests.findIndex(g => g.id === guestId);
-    if (index === -1) return;
-
-    if (direction === 'up' && index > 0) {
-      [guests[index], guests[index - 1]] = [guests[index - 1], guests[index]];
-    } else if (direction === 'down' && index < guests.length - 1) {
-      [guests[index], guests[index + 1]] = [guests[index + 1], guests[index]];
-    } else {
-      return;
-    }
-
-    // Update local state
-    setTables(tables.map(t => t.id === tableId ? { ...t, assigned_guests: guests } : t));
-
-    // Save assignments immediately or wait for explicit save? 
-    // The requirement says "individuals seating in that table can be positioned in the table as you wish"
-    // We'll update the seat_index via API
+  // Persists a table's current guest order (seat_index) and custom angles (seat_angle) to the API.
+  const saveGuestOrder = async (tableId: string, guests: TableWithGuests['assigned_guests']) => {
     try {
-      await fetch(apiBase, {
+      const response = await fetch(apiBase, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           assignments: guests.map((g, i) => ({
             guest_id: g.id,
             table_id: tableId,
-            seat_index: i
+            seat_index: i,
+            seat_angle: g.seat_angle ?? null
           }))
         })
       });
+      const result = await response.json().catch(() => null);
+      return response.ok && result?.success !== false;
     } catch (error) {
       console.error('Error updating guest positions:', error);
+      return false;
     }
   };
+
+  // Saves one at a time, in order, so a quick second move can't be overwritten by an earlier, slower save.
+  // If any save fails, the error stays up until dismissed, and once the queue is empty the table is
+  // reloaded so the screen shows what is actually stored (later saves may still have gone through).
+  const queueGuestSave = (tableId: string, guests: TableWithGuests['assigned_guests']) => {
+    guestsChangedRef.current = true;
+    pendingSavesRef.current += 1;
+    saveQueueRef.current = saveQueueRef.current.then(async () => {
+      const ok = await saveGuestOrder(tableId, guests);
+      if (!ok) {
+        saveFailedRef.current = true;
+        setSaveError(true);
+      }
+      pendingSavesRef.current -= 1;
+      if (pendingSavesRef.current === 0 && saveFailedRef.current) {
+        saveFailedRef.current = false;
+        onUpdateRef.current();
+      }
+    });
+  };
+
+  const clearGuestDrag = () => {
+    guestDragRef.current = null;
+    setGuestPreview(null);
+  };
+
+  // Pointer position -> how far (degrees) the grabbed guest has been dragged round the table.
+  const trackGuestPointer = (
+    drag: GuestDrag,
+    table: TableWithGuests,
+    coords: { x: number; y: number },
+    e: { altKey: boolean; shiftKey: boolean },
+  ) => {
+    const d = localAngle(table, coords.x, coords.y) - drag.startAngle;
+    drag.delta = ((d % 360) + 540) % 360 - 180;
+    if (Math.abs(drag.delta) > 1) drag.moved = true;
+    drag.alt = e.altKey;
+    drag.shift = e.shiftKey;
+  };
+
+  // Where everyone at the table goes for the current drag, Alt/Shift state and toggles.
+  const computeGuestPreview = useCallback((drag: GuestDrag, table: TableWithGuests): GuestPreview => {
+    const guests = table.assigned_guests;
+    const scope = (moveScope === 'person') !== drag.alt ? 'person' : 'family';
+    const mode: ArrangeMode = (othersMode === 'spread') !== drag.shift ? 'spread' : 'nudge';
+    const blockIds = scope === 'person' ? [drag.grabbedId] : familyBlock(table, guests, drag.angles, drag.grabbedId);
+    // Moving families: the other families move as whole units too, so a family is never split by
+    // dropping another one between its members. Moving one person: everyone moves individually.
+    if (scope === 'family' && !drag.groups) drag.groups = familyGroups(table, guests, drag.angles);
+    const angles = drag.moved
+      ? arrangeSeats({
+          table,
+          angles: drag.angles,
+          blockIds,
+          anchorId: drag.grabbedId,
+          delta: drag.delta,
+          mode,
+          minDistance: seatSpacing(table, guests.length),
+          groups: scope === 'family' ? drag.groups : undefined,
+        })
+      : drag.angles;
+    return { tableId: table.id, angles, blockIds };
+  }, [moveScope, othersMode]);
+
+  const updateGuestPreview = useCallback(() => {
+    const drag = guestDragRef.current;
+    const table = drag && tables.find(t => t.id === drag.tableId);
+    if (drag && table) setGuestPreview(computeGuestPreview(drag, table));
+  }, [tables, computeGuestPreview]);
+
+  // Track Alt outside drags too, so the hover highlight shows who an Alt-drag would move.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Alt') setAltHeld(e.type === 'keydown'); };
+    const onBlur = () => setAltHeld(false);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  // Alt / Shift pressed or released mid-drag take effect without waiting for the mouse to move.
+  useEffect(() => {
+    if (dragMode !== 'guest') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt' && e.key !== 'Shift') return;
+      if (e.key === 'Alt') e.preventDefault(); // stop the browser menu bar from grabbing focus
+      const drag = guestDragRef.current;
+      if (!drag) return;
+      drag.alt = e.altKey;
+      drag.shift = e.shiftKey;
+      updateGuestPreview();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+    };
+  }, [dragMode, updateGuestPreview]);
+
+  const startGuestDrag = (e: React.PointerEvent, table: TableWithGuests, guestId: string) => {
+    const coords = getSvgCoords(e);
+    guestDragRef.current = {
+      tableId: table.id,
+      grabbedId: guestId,
+      startAngle: localAngle(table, coords.x, coords.y),
+      angles: currentSeatAngles(table, table.assigned_guests),
+      delta: 0,
+      moved: false,
+      alt: e.altKey,
+      shift: e.shiftKey,
+    };
+    setDragMode('guest');
+    updateGuestPreview();
+  };
+
+  const moveGuest = (tableId: string, guestId: string, direction: 'up' | 'down') => {
+    const table = tables.find(t => t.id === tableId);
+    if (!table) return;
+
+    const guests = [...table.assigned_guests];
+    const index = guests.findIndex(g => g.id === guestId);
+    const other = direction === 'up' ? index - 1 : index + 1;
+    if (index === -1 || other < 0 || other >= guests.length) return;
+
+    // With custom positions, swapping places means swapping angles; otherwise swapping order is enough.
+    if (guests.some(g => g.seat_angle != null)) {
+      const angles = currentSeatAngles(table, guests);
+      const a = angles.get(guests[index].id)!;
+      angles.set(guests[index].id, angles.get(guests[other].id)!);
+      angles.set(guests[other].id, a);
+      guests.forEach((g, i) => { guests[i] = { ...g, seat_angle: angles.get(g.id) ?? null }; });
+    }
+    [guests[index], guests[other]] = [guests[other], guests[index]];
+
+    setTables(tables.map(t => t.id === tableId ? { ...t, assigned_guests: guests } : t));
+    queueGuestSave(tableId, guests);
+  };
+
+  // Clears custom seat_angle for every guest at a table, returning them to the automatic evenly-spaced arrangement.
+  const resetTableGuestPositions = (tableId: string) => {
+    const table = tables.find(t => t.id === tableId);
+    if (!table) return;
+
+    const guests = table.assigned_guests.map(g => ({ ...g, seat_angle: null }));
+    setTables(tables.map(t => t.id === tableId ? { ...t, assigned_guests: guests } : t));
+    queueGuestSave(tableId, guests);
+  };
+
+  // Family highlighted under the mouse, so it's clear who moves together.
+  const hoveredBlock = useMemo(() => {
+    if (!hoveredGuest || guestPreview) return new Set<string>();
+    const table = tables.find(t => t.id === hoveredGuest.tableId);
+    if (!table || (moveScope === 'person') !== altHeld) return new Set([hoveredGuest.guestId]);
+    const angles = currentSeatAngles(table, table.assigned_guests);
+    return new Set(familyBlock(table, table.assigned_guests, angles, hoveredGuest.guestId));
+  }, [hoveredGuest, guestPreview, tables, moveScope, altHeld]);
+
+  // "Who moves" and "what the others do" buttons; shown in the sidebar and, on small screens, on the canvas.
+  const renderMoveToggles = () => (
+    <>
+      <div className="grid grid-cols-2 gap-1" role="group" aria-label={t('admin.seating.layout.moveGuests.title')}>
+        {(['family', 'person'] as const).map(scope => (
+          <button
+            key={scope}
+            onClick={() => setMoveScope(scope)}
+            aria-pressed={moveScope === scope}
+            className={`px-2 py-1 rounded text-xs font-medium border ${moveScope === scope ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
+          >
+            {t(`admin.seating.layout.moveGuests.${scope}`)}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-1" role="group" aria-label={t('admin.seating.layout.moveGuests.othersTitle')}>
+        {(['nudge', 'spread'] as const).map(mode => (
+          <button
+            key={mode}
+            onClick={() => setOthersMode(mode)}
+            aria-pressed={othersMode === mode}
+            className={`px-2 py-1 rounded text-xs font-medium border ${othersMode === mode ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
+          >
+            {t(`admin.seating.layout.moveGuests.${mode}`)}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
+  const keyHints = () => (
+    <>
+      <kbd className="px-1 rounded border border-gray-300 bg-white font-sans">{altKeyLabel}</kbd>{' '}
+      {t(moveScope === 'family' ? 'admin.seating.layout.moveGuests.altPerson' : 'admin.seating.layout.moveGuests.altFamily')}
+      {' • '}
+      <kbd className="px-1 rounded border border-gray-300 bg-white font-sans">⇧ Shift</kbd>{' '}
+      {t(othersMode === 'nudge' ? 'admin.seating.layout.moveGuests.shiftSpread' : 'admin.seating.layout.moveGuests.shiftNudge')}
+    </>
+  );
 
   const renderTable = (table: TableWithGuests) => {
     const isSelected = selectedId === table.id;
@@ -397,6 +751,57 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
 
     const guests = table.assigned_guests;
     const guestCount = guests.length;
+    // Guests without a saved angle at an arranged table go in its widest gap (see resolveSeatAngles).
+    const resolvedAngles = resolveSeatAngles(table, guests);
+    const rotation = table.rotation || 0;
+    const preview = guestPreview?.tableId === table.id ? guestPreview : null;
+    const positions = guests.map((g, i) => {
+      const previewAngle = preview?.angles.get(g.id);
+      return getGuestPos(
+        table,
+        { seat_angle: previewAngle !== undefined ? previewAngle : resolvedAngles[i] },
+        i,
+        guestCount,
+      );
+    });
+    // Names are horizontal on screen, so overlaps are resolved in the screen's frame (rotated table)
+    // with the same rules as the PDF. While guests are being dragged, names keep the places worked
+    // out before the drag (relative to their dots), so they don't flicker; they settle on drop.
+    const layoutKey = JSON.stringify([type, width, height, rotation, guests.map((g, i) => [g.id, g.name, resolvedAngles[i]])]);
+    const cachedNames = nameLayoutCacheRef.current.get(table.id);
+    const nameOffsets = showNames && cachedNames?.key === layoutKey ? cachedNames.offsets : new Map<string, NameOffset>();
+    if (showNames && cachedNames?.key !== layoutKey) {
+      const toLocal = (q: { x: number; y: number }, dot: { x: number; y: number }) =>
+        rotatePoint(q.x - dot.x, q.y - dot.y, -rotation);
+      const items = guests.map((g, i) => {
+        const p = getGuestPos(table, { seat_angle: resolvedAngles[i] }, i, guestCount);
+        const dot = rotatePoint(p.gx, p.gy, rotation);
+        const label = rotatePoint(p.tx, p.ty, rotation);
+        // The table's own frame decides the text direction unless the table is turned.
+        const oriented = rotation % 360 === 0 ? { label, anchor: p.textAnchor } : orientLabel(dot, label);
+        return { id: g.id, text: g.name, dot, label: oriented.label, anchor: oriented.anchor };
+      });
+      const placed = layoutSeatLabels(items, { fontSize: 10, dotRadius: 8 });
+      for (const it of items) {
+        const pl = placed.get(it.id)!;
+        nameOffsets.set(it.id, {
+          name: toLocal(pl, it.dot),
+          anchor: pl.anchor,
+          leader: pl.leader ? toLocal(pl.leader, it.dot) : null,
+        });
+      }
+      nameLayoutCacheRef.current.set(table.id, { key: layoutKey, offsets: nameOffsets });
+    }
+    // Each guest's layer moves with its dot: neighbours slide out of the way, the guests being
+    // dragged follow the pointer directly.
+    const guestLayer = (g: (typeof guests)[number], i: number) => {
+      const { gx, gy } = positions[i];
+      const inBlock = !!preview?.blockIds.includes(g.id);
+      return {
+        transform: `translate(${gx}, ${gy})`,
+        style: { transform: `translate(${gx}px, ${gy}px)`, transition: inBlock ? 'none' : 'transform 150ms ease-out' },
+      };
+    };
 
     return (
       <g key={table.id} transform={`translate(${x}, ${y}) rotate(${table.rotation || 0})`}>
@@ -433,83 +838,61 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
           {table.name || table.number}
         </text>
         
-        {/* Render small dots for guests around the table */}
+        {/* Guests: leader lines underneath, then dots, then names on top (with a halo) */}
         {guests.map((g, i) => {
-          let gx = 0, gy = 0;
-          let textAnchor: 'start' | 'middle' | 'end' = 'middle';
-          let tx = 0, ty = 0;
+          const leader = nameOffsets.get(g.id)?.leader;
+          return leader ? (
+            <g key={`leader-${g.id}`} {...guestLayer(g, i)} className="pointer-events-none">
+              <line x1={0} y1={0} x2={leader.x} y2={leader.y} stroke="#9CA3AF" strokeWidth={0.75} />
+            </g>
+          ) : null;
+        })}
+        {guests.map((g, i) => {
+          const canDrag = isSelected;
+          const inBlock = !!preview?.blockIds.includes(g.id);
+          const highlighted = inBlock || hoveredBlock.has(g.id);
 
-          if (type === 'circle') {
-            const angle = (i / guestCount) * 2 * Math.PI - Math.PI / 2;
-            gx = Math.cos(angle) * (width/2 + 10);
-            gy = Math.sin(angle) * (width/2 + 10);
-            tx = Math.cos(angle) * (width/2 + 25);
-            ty = Math.sin(angle) * (width/2 + 25);
-            textAnchor = Math.abs(angle) < Math.PI/2 ? 'start' : 'end';
-          } else if (type === 'rectangle') {
-            // Logic: 1 on each short side (left/right), the rest distributed on long sides (top/bottom)
-            // We assume short sides are indices 0 and 1, or we split them
-            if (i === 0) { // Left short side
-              gx = -width/2 - 12; gy = 0;
-              tx = gx - 8; ty = gy + 4; textAnchor = 'end';
-            } else if (i === 1) { // Right short side
-              gx = width/2 + 12; gy = 0;
-              tx = gx + 8; ty = gy + 4; textAnchor = 'start';
-            } else {
-              // The rest on top and bottom
-              const remaining = guestCount - 2;
-              const onTop = Math.ceil(remaining / 2);
-              const idx = i - 2;
-              if (idx < onTop) { // Top long side
-                const spacing = (width - 20) / (onTop > 1 ? onTop - 1 : 1);
-                gx = (onTop > 1) ? (-width/2 + 10 + idx * spacing) : 0;
-                gy = -height/2 - 12;
-                tx = gx; ty = gy - 10; textAnchor = 'middle';
-              } else { // Bottom long side
-                const onBottom = remaining - onTop;
-                const bIdx = idx - onTop;
-                const spacing = (width - 20) / (onBottom > 1 ? onBottom - 1 : 1);
-                gx = (onBottom > 1) ? (-width/2 + 10 + bIdx * spacing) : 0;
-                gy = height/2 + 12;
-                tx = gx; ty = gy + 18; textAnchor = 'middle';
-              }
-            }
-          } else { // Square
-            const perSide = Math.ceil(guestCount / 4);
-            const side = Math.floor(i / perSide);
-            const sIdx = i % perSide;
-            const spacing = (width - 20) / (perSide > 1 ? perSide - 1 : 1);
-            const offset = (perSide > 1) ? (-width/2 + 10 + sIdx * spacing) : 0;
-            
-            if (side === 0) { gx = offset; gy = -height/2 - 12; tx = gx; ty = gy - 10; textAnchor = 'middle'; }
-            else if (side === 1) { gx = width/2 + 12; gy = offset; tx = gx + 8; ty = gy + 4; textAnchor = 'start'; }
-            else if (side === 2) { gx = offset; gy = height/2 + 12; tx = gx; ty = gy + 18; textAnchor = 'middle'; }
-            else { gx = -width/2 - 12; gy = offset; tx = gx - 8; ty = gy + 4; textAnchor = 'end'; }
-          }
-          
           return (
-            <g 
-              key={g.id} 
-              className="cursor-pointer"
+            <g
+              key={g.id}
+              className={canDrag ? 'cursor-move' : 'cursor-pointer'}
+              {...guestLayer(g, i)}
+              onPointerEnter={() => { if (canDrag) setHoveredGuest({ tableId: table.id, guestId: g.id }); }}
+              onPointerLeave={() => setHoveredGuest(h => (h?.guestId === g.id ? null : h))}
               onPointerDown={(e) => {
                 e.stopPropagation();
-                setDraggedGuest({ tableId: table.id, guestId: g.id });
-                setDragMode('guest');
+                if (!canDrag) {
+                  // Select the table first; dragging becomes available on the next press.
+                  setSelectedId(table.id);
+                  return;
+                }
                 (e.target as Element).setPointerCapture(e.pointerId);
+                startGuestDrag(e, table, g.id);
               }}
             >
-              <circle cx={gx} cy={gy} r={8} fill={draggedGuest?.guestId === g.id ? '#4F46E5' : '#8B5CF6'} />
-              {showNames && (
-                <text 
-                  x={tx} y={ty} 
-                  fontSize="10" 
-                  textAnchor={textAnchor}
-                  className="pointer-events-none select-none fill-gray-600"
-                  transform={`rotate(${- (table.rotation || 0)}, ${tx}, ${ty})`}
-                >
-                  {g.name}
-                </text>
-              )}
+              {highlighted && <circle r={12} fill="none" stroke="#4F46E5" strokeWidth={2} strokeOpacity={0.5} />}
+              <circle r={8} fill={inBlock ? '#4F46E5' : '#8B5CF6'} />
+            </g>
+          );
+        })}
+        {guests.map((g, i) => {
+          const off = nameOffsets.get(g.id);
+          if (!off) return null;
+          return (
+            <g key={`name-${g.id}`} {...guestLayer(g, i)} className="pointer-events-none select-none">
+              <text
+                x={off.name.x} y={off.name.y}
+                fontSize="10"
+                textAnchor={off.anchor}
+                className="fill-gray-600"
+                stroke="white"
+                strokeWidth={3}
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                transform={`rotate(${-rotation}, ${off.name.x}, ${off.name.y})`}
+              >
+                {g.name}
+              </text>
             </g>
           );
         })}
@@ -517,10 +900,11 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
     );
   };
 
+  // Phones: canvas first at a fixed height, sidebar flows below it. Desktop: sidebar beside an 800px canvas.
   return (
-    <div className="flex flex-col lg:flex-row gap-6 h-[800px]">
+    <div className="flex flex-col lg:flex-row gap-6 lg:h-[800px]">
       {/* Sidebar */}
-      <div className="w-full lg:w-64 flex flex-col gap-4 overflow-y-auto pr-2">
+      <div className="w-full lg:w-64 flex flex-col gap-4 lg:overflow-y-auto lg:pr-2">
         <div className="flex flex-col gap-2">
           <button
             onClick={handleSave}
@@ -648,7 +1032,42 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
                 </div>
               </div>
             </div>
-            
+
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-[10px] uppercase text-gray-500 font-bold">
+                {t('admin.seating.layout.guestSeats' as never) || 'Guest Seats'}
+              </label>
+              <button
+                onClick={() => resetTableGuestPositions(selectedTable.id)}
+                className="flex items-center gap-1 text-[11px] font-medium text-purple-600 hover:text-purple-800"
+                title={t('admin.seating.layout.canvasActions.resetGuestPositions' as never) || 'Reset to automatic arrangement'}
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                {t('admin.seating.layout.canvasActions.reset' as never) || 'Reset'}
+              </button>
+            </div>
+
+            {/* How dragging works: shown on screen so nobody has to discover Alt / Shift by accident */}
+            <div className="mb-3 p-2 bg-purple-50 rounded-md border border-purple-100 space-y-2">
+              <div className="text-[10px] uppercase text-gray-500 font-bold">{t('admin.seating.layout.moveGuests.title')}</div>
+              {renderMoveToggles()}
+              {isTouch ? (
+                <p className="text-[11px] text-gray-600">{t('admin.seating.layout.moveGuests.hintTouch')}</p>
+              ) : (
+              <ul className="text-[11px] text-gray-600 space-y-1">
+                <li>
+                  <kbd className="px-1 rounded border border-gray-300 bg-white font-sans">{altKeyLabel}</kbd>{' '}
+                  {t(moveScope === 'family' ? 'admin.seating.layout.moveGuests.altPerson' : 'admin.seating.layout.moveGuests.altFamily')}
+                </li>
+                <li>
+                  <kbd className="px-1 rounded border border-gray-300 bg-white font-sans">⇧ Shift</kbd>{' '}
+                  {t(othersMode === 'nudge' ? 'admin.seating.layout.moveGuests.shiftSpread' : 'admin.seating.layout.moveGuests.shiftNudge')}
+                </li>
+                <li className="text-gray-500">{t('admin.seating.layout.moveGuests.altNote', { alt: altKeyLabel })}</li>
+              </ul>
+              )}
+            </div>
+
             <div className="space-y-2">
               {selectedTable.assigned_guests.map((guest, idx) => (
                 <div key={guest.id} className="flex items-center justify-between text-sm p-1 hover:bg-gray-50 rounded">
@@ -717,17 +1136,19 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
       {/* Canvas Area */}
       <div 
         ref={canvasContainerRef}
-        className="flex-1 bg-white border border-gray-200 rounded-lg shadow-inner overflow-hidden relative cursor-crosshair bg-grid-slate-100"
+        className="order-first lg:order-none h-[70vh] min-h-[360px] lg:h-auto lg:min-h-0 lg:flex-1 bg-white border border-gray-200 rounded-lg shadow-inner overflow-hidden relative cursor-crosshair bg-grid-slate-100"
         style={{ backgroundImage: 'radial-gradient(#e5e7eb 1px, transparent 1px)', backgroundSize: '20px 20px' }}
       >
         <svg
           ref={svgRef}
-          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
+          viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
           className="w-full h-full touch-none"
+          onPointerDownCapture={handlePointerDownCapture}
           onPointerDown={handlePointerDown}
+          onPointerCancel={handlePointerCancel}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
+          onPointerLeave={(e) => { if (dragMode !== 'guest') handlePointerUp(e); }}
         >
           {/* Elements (Lines, Text) */}
           {elements.map(el => (
@@ -772,9 +1193,58 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
           {tables.filter(t => t.x !== null && t.y !== null).map(renderTable)}
         </svg>
 
-        {/* Legend / Tooltips */}
-        <div className="absolute bottom-4 right-4 bg-white/80 backdrop-blur-sm p-2 rounded border border-gray-200 text-xs text-gray-500 pointer-events-none">
-          Drag tables to position • Double-click text to edit • Select and press delete to remove
+        {/* Zoom controls (two-finger pinch also works on touch screens) */}
+        <div className="absolute top-3 right-3 flex flex-col gap-1">
+          <button onClick={() => zoomBy(0.8)} className="h-9 w-9 rounded border border-gray-300 bg-white/90 text-lg font-bold text-gray-700 hover:bg-gray-50" aria-label="Zoom in">+</button>
+          <button onClick={() => zoomBy(1.25)} className="h-9 w-9 rounded border border-gray-300 bg-white/90 text-lg font-bold text-gray-700 hover:bg-gray-50" aria-label="Zoom out">−</button>
+          <button onClick={() => setView(BASE_VIEW)} className="h-9 w-9 rounded border border-gray-300 bg-white/90 text-xs font-bold text-gray-700 hover:bg-gray-50" aria-label="Reset zoom">1:1</button>
+        </div>
+
+        {/* Top-left, beside the zoom buttons: on small screens the move buttons (the sidebar is far
+            away, and the bottom corner is taken by the site's chat button), then any save error. */}
+        <div className="absolute top-3 left-3 right-16 sm:right-auto sm:w-72 flex flex-col gap-2">
+          {selectedTable && (
+            <div className="lg:hidden bg-white/95 p-1.5 rounded border border-gray-200 shadow-sm flex flex-col gap-1.5">
+              {renderMoveToggles()}
+            </div>
+          )}
+          {saveError && (
+            <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 text-xs p-2 rounded">
+              <span className="flex-1">{t('admin.seating.layout.moveGuests.saveError')}</span>
+              <button onClick={() => setSaveError(false)} className="font-bold" aria-label={t('common.buttons.close')}>×</button>
+            </div>
+          )}
+        </div>
+
+        <div className="absolute bottom-3 left-3 right-3 sm:left-auto flex flex-col items-stretch sm:items-end gap-2 pointer-events-none">
+          {/* Legend / Tooltips */}
+          <div className="bg-white/90 backdrop-blur-sm p-2 rounded border border-gray-200 text-xs text-gray-600">
+            {guestPreview ? (
+              <>
+                <span className="font-medium text-gray-800">
+                  {t('admin.seating.layout.moveGuests.moving', {
+                    names: guestPreview.blockIds
+                      .map(id => tables.find(tb => tb.id === guestPreview.tableId)?.assigned_guests.find(g => g.id === id)?.name)
+                      .filter(Boolean)
+                      .join(', '),
+                  })}
+                </span>
+                {!isTouch && <>{' • '}{keyHints()}</>}
+              </>
+            ) : selectedTable ? (
+              isTouch ? (
+                t('admin.seating.layout.moveGuests.hintTouch')
+              ) : (
+                <>
+                  {t(moveScope === 'family' ? 'admin.seating.layout.moveGuests.hintFamily' : 'admin.seating.layout.moveGuests.hintPerson')}
+                  {' • '}
+                  {keyHints()}
+                </>
+              )
+            ) : (
+              t(isTouch ? 'admin.seating.layout.moveGuests.hintNoTableTouch' : 'admin.seating.layout.moveGuests.hintNoTable')
+            )}
+          </div>
         </div>
       </div>
     </div>

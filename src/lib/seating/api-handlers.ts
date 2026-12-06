@@ -25,7 +25,15 @@ export async function getSeatingPlanHandler(weddingId: string): Promise<NextResp
   try {
     const wedding = await prisma.wedding.findUnique({
       where: { id: weddingId },
-      select: { couple_names: true, couple_table_id: true, layout_elements: true },
+      select: {
+        couple_names: true,
+        couple_table_id: true,
+        layout_elements: true,
+        couple_member_1_seat_angle: true,
+        couple_member_2_seat_angle: true,
+        couple_member_1_seat_index: true,
+        couple_member_2_seat_index: true,
+      },
     });
 
     if (!wedding) {
@@ -46,7 +54,8 @@ export async function getSeatingPlanHandler(weddingId: string): Promise<NextResp
         type: 'ADULT',
         attending: true,
         table_id: wedding.couple_table_id,
-        seat_index: 0,
+        seat_index: wedding.couple_member_1_seat_index ?? 0,
+        seat_angle: wedding.couple_member_1_seat_angle,
       },
       {
         id: 'couple-member-2',
@@ -56,7 +65,8 @@ export async function getSeatingPlanHandler(weddingId: string): Promise<NextResp
         type: 'ADULT',
         attending: true,
         table_id: wedding.couple_table_id,
-        seat_index: 1,
+        seat_index: wedding.couple_member_2_seat_index ?? 1,
+        seat_angle: wedding.couple_member_2_seat_angle,
       },
     ];
 
@@ -143,6 +153,7 @@ const assignSchema = z.object({
       guest_id: z.string(),
       table_id: z.string().uuid().nullable(),
       seat_index: z.number().int().min(0).nullable().optional(),
+      seat_angle: z.number().min(0).max(360).nullable().optional(),
     })
   ),
 });
@@ -155,17 +166,39 @@ export async function updateSeatingAssignmentsHandler(
     const body = await request.json();
     const { assignments } = assignSchema.parse(body);
 
-    const coupleAssignment = assignments.find(
+    const coupleAssignments = assignments.filter(
       (a) => a.guest_id === 'couple-member-1' || a.guest_id === 'couple-member-2'
     );
     const guestAssignments = assignments.filter(
       (a) => a.guest_id !== 'couple-member-1' && a.guest_id !== 'couple-member-2'
     );
 
-    if (coupleAssignment) {
+    if (coupleAssignments.length > 0) {
+      // Both synthetic couple seats always share the couple's table; seat order and angle are per-member.
+      const member1 = coupleAssignments.find((a) => a.guest_id === 'couple-member-1');
+      const member2 = coupleAssignments.find((a) => a.guest_id === 'couple-member-2');
+      const newTableId = coupleAssignments[0].table_id;
+      const current = await prisma.wedding.findUnique({
+        where: { id: weddingId },
+        select: { couple_table_id: true },
+      });
+      // A custom position only makes sense at the table it was set on.
+      const tableChanged = current?.couple_table_id !== newTableId;
+      const seatFields = (m: typeof member1, angleKey: string, indexKey: string) => ({
+        ...(m?.seat_angle !== undefined
+          ? { [angleKey]: m.seat_angle }
+          : tableChanged ? { [angleKey]: null } : {}),
+        ...(m?.seat_index !== undefined
+          ? { [indexKey]: m.seat_index }
+          : tableChanged ? { [indexKey]: null } : {}),
+      });
       await prisma.wedding.update({
         where: { id: weddingId },
-        data: { couple_table_id: coupleAssignment.table_id },
+        data: {
+          couple_table_id: newTableId,
+          ...seatFields(member1, 'couple_member_1_seat_angle', 'couple_member_1_seat_index'),
+          ...seatFields(member2, 'couple_member_2_seat_angle', 'couple_member_2_seat_index'),
+        },
       });
     }
 
@@ -183,9 +216,17 @@ export async function updateSeatingAssignmentsHandler(
         for (const a of unassignments) {
           await tx.familyMember.update({
             where: { id: a.guest_id, family: { wedding_id: weddingId } },
-            data: { table_id: null, seat_index: null },
+            data: { table_id: null, seat_index: null, seat_angle: null },
           });
         }
+
+        // Guests changing table lose their custom position (it belonged to the old table).
+        const assignedIds = Object.values(byTable).flat();
+        const previous = await tx.familyMember.findMany({
+          where: { id: { in: assignedIds }, family: { wedding_id: weddingId } },
+          select: { id: true, table_id: true },
+        });
+        const previousTable = new Map(previous.map((m) => [m.id, m.table_id]));
 
         for (const [tableId, guestIds] of Object.entries(byTable)) {
           const maxSeat = await tx.familyMember.aggregate({
@@ -202,6 +243,11 @@ export async function updateSeatingAssignmentsHandler(
                 table_id: tableId,
                 seat_index:
                   assignment?.seat_index !== undefined ? assignment.seat_index : nextIndex++,
+                ...(assignment?.seat_angle !== undefined
+                  ? { seat_angle: assignment.seat_angle }
+                  : previousTable.get(guestId) !== tableId
+                    ? { seat_angle: null }
+                    : {}),
               },
             });
           }
@@ -267,7 +313,7 @@ export async function upsertTablesHandler(
       if (delete_ids.length > 0) {
         await tx.familyMember.updateMany({
           where: { table_id: { in: delete_ids }, family: { wedding_id: weddingId } },
-          data: { table_id: null },
+          data: { table_id: null, seat_index: null, seat_angle: null },
         });
 
         const wedding = await tx.wedding.findUnique({
@@ -277,7 +323,13 @@ export async function upsertTablesHandler(
         if (wedding?.couple_table_id && delete_ids.includes(wedding.couple_table_id)) {
           await tx.wedding.update({
             where: { id: weddingId },
-            data: { couple_table_id: null },
+            data: {
+              couple_table_id: null,
+              couple_member_1_seat_angle: null,
+              couple_member_2_seat_angle: null,
+              couple_member_1_seat_index: null,
+              couple_member_2_seat_index: null,
+            },
           });
         }
 
@@ -466,7 +518,7 @@ export async function randomAssignHandler(weddingId: string): Promise<NextRespon
         const guestIds = Prisma.join(table.guests.map((id) => Prisma.sql`${id}::text`));
         return prisma.$executeRaw`
           UPDATE family_members
-          SET table_id = ${table.id}::text, seat_index = CASE id ${seatCases} END
+          SET table_id = ${table.id}::text, seat_index = CASE id ${seatCases} END, seat_angle = NULL
           WHERE id IN (${guestIds})
         `;
       });
@@ -474,7 +526,15 @@ export async function randomAssignHandler(weddingId: string): Promise<NextRespon
     const coupleTable = tableStates.find((t) => t.coupleAssigned);
     const coupleUpdate = prisma.wedding.update({
       where: { id: weddingId },
-      data: { couple_table_id: coupleTable?.id || null },
+      data: {
+        couple_table_id: coupleTable?.id || null,
+        // Everyone around the couple was just reshuffled into automatic seats (the couple take the
+        // first two), so their own custom seats no longer make sense either.
+        couple_member_1_seat_angle: null,
+        couple_member_2_seat_angle: null,
+        couple_member_1_seat_index: null,
+        couple_member_2_seat_index: null,
+      },
     });
 
     const unassignedIds = unassigned.filter((g) => !g.isCouple).map((g) => g.id);
@@ -482,7 +542,7 @@ export async function randomAssignHandler(weddingId: string): Promise<NextRespon
       unassignedIds.length > 0
         ? prisma.familyMember.updateMany({
             where: { id: { in: unassignedIds } },
-            data: { table_id: null, seat_index: null },
+            data: { table_id: null, seat_index: null, seat_angle: null },
           })
         : null;
 

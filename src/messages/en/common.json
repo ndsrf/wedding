@@ -1813,6 +1813,7 @@
       "title": "Reports",
       "subtitle": "Generate and export various reports for your wedding",
       "viewReport": "View Report",
+      "downloadPdf": "Download PDF",
       "generating": "Generating...",
       "downloadError": "Failed to download report. Please try again.",
       "infoTitle": "About Reports",
@@ -1831,6 +1832,10 @@
       "seatingPlan": {
         "title": "Seating Plan Report",
         "description": "Detailed seating arrangement with guest names, tables, dietary restrictions, and special needs"
+      },
+      "seatingPlanPdf": {
+        "title": "Seating Plan",
+        "description": "Catering-ready PDF with a full seating plan cover page and one page per table showing seats, families, and dietary restrictions"
       },
       "ageAverage": {
         "title": "Guest Age Average",
@@ -2004,13 +2009,36 @@
           "delete": "Delete Selected",
           "save": "Save Layout",
           "export": "Export to Excel",
-          "rotate": "Rotate 90°"
+          "rotate": "Rotate 90°",
+          "reset": "Reset",
+          "resetGuestPositions": "Reset to automatic arrangement"
         },
         "showNames": "Show Guest Names",
+        "guestSeats": "Guest Seats",
         "textPlaceholder": "Double click to edit text",
         "familySeating": "Family Seating",
         "familyTogether": "Keep families together",
-        "manualSeating": "Manual seating order"
+        "manualSeating": "Manual seating order",
+        "moveGuests": {
+          "title": "Move guests",
+          "family": "Whole family",
+          "person": "One person",
+          "othersTitle": "Other guests",
+          "nudge": "Make room",
+          "spread": "Spread evenly",
+          "altPerson": "while dragging: move only that person",
+          "altFamily": "while dragging: move the whole family",
+          "shiftSpread": "while dragging: spread the other guests evenly",
+          "shiftNudge": "while dragging: only make room, keep the others in place",
+          "moving": "Moving: {names}",
+          "hintFamily": "Drag a guest to move their family around the table",
+          "hintPerson": "Drag a guest to move them around the table",
+          "hintNoTable": "Drag tables to position • Click a table to move its guests • Double-click text to edit",
+          "saveError": "Couldn't save the guest positions. Showing the last saved version.",
+          "altNote": "If {alt}-drag moves your browser window, use the “One person” button instead.",
+          "hintTouch": "Drag a guest around the table. Use the buttons to choose who moves and how the others make room.",
+          "hintNoTableTouch": "Drag tables to position • Tap a table to move its guests"
+        }
       },
       "assignment": {
         "title": "Guest Assignment",
