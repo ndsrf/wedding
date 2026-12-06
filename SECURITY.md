@@ -89,6 +89,13 @@ This document tracks known security vulnerabilities that have been assessed and 
   - Downgrading exceljs would introduce other compatibility issues
 - **Future Plan**: Update to an updated exceljs release supporting uuid@11.1.1+ when available
 
+##### glob - Transitive Dependency of exceljs
+- **Package**: glob@7.2.3 (via exceljs → archiver → archiver-utils) - [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) - Absolute `ignore` pattern bypassed when `root`/`cwd` path contains braces (MODERATE)
+- **Status**: No non-breaking fix. `npm audit fix --force` would downgrade exceljs to 3.4.0.
+- **Usage**: archiver-utils uses glob internally for zip creation; the application never passes user-controlled `ignore` patterns or brace-containing `cwd` paths to it.
+- **Risk Assessment**: Low. The bypass requires attacker control over glob options, which is not reachable from user input.
+- **Future Plan**: Update when exceljs/archiver release versions depending on a patched glob.
+
 ##### braces, postcss-selector-parser, sprintf-js - Transitive Dev/Build Dependencies
 - **Packages**:
   - braces@3.0.3 (via eslint-config-next → fast-glob → micromatch) - [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) - Stack exhaustion DoS via deeply nested patterns (HIGH)
