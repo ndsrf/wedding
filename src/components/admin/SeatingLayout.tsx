@@ -12,6 +12,7 @@ import {
   clockwiseOrder,
   currentSeatAngles,
   familyBlock,
+  familyGroups,
   seatSpacing,
   type ArrangeMode,
 } from '@/lib/seating/arrange';
@@ -56,6 +57,8 @@ type GuestDrag = {
   startAngle: number;
   /** Every guest's angle when the drag started. */
   angles: Map<string, number>;
+  /** Families sitting together when the drag started (worked out on first use). */
+  groups?: string[][];
   delta: number;
   moved: boolean;
   alt: boolean;
@@ -569,6 +572,9 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
     const scope = (moveScope === 'person') !== drag.alt ? 'person' : 'family';
     const mode: ArrangeMode = (othersMode === 'spread') !== drag.shift ? 'spread' : 'nudge';
     const blockIds = scope === 'person' ? [drag.grabbedId] : familyBlock(table, guests, drag.angles, drag.grabbedId);
+    // Moving families: the other families move as whole units too, so a family is never split by
+    // dropping another one between its members. Moving one person: everyone moves individually.
+    if (scope === 'family' && !drag.groups) drag.groups = familyGroups(table, guests, drag.angles);
     const angles = drag.moved
       ? arrangeSeats({
           table,
@@ -578,6 +584,7 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
           delta: drag.delta,
           mode,
           minDistance: seatSpacing(table, guests.length),
+          groups: scope === 'family' ? drag.groups : undefined,
         })
       : drag.angles;
     return { tableId: table.id, angles, blockIds };
