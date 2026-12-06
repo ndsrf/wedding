@@ -30,6 +30,10 @@ const ACCEPTED_GHSAS = [
   'GHSA-vfj7-8cjw-p6xm', // braces: stack exhaustion via deeply nested patterns
   'GHSA-rj75-hqrm-r3gf', // postcss-selector-parser: quadratic complexity CPU exhaustion
   'GHSA-hp3w-g68c-fv3c', // sprintf-js: DoS via unbounded precision specifiers
+
+  // glob - MODERATE severity (via exceljs → archiver → archiver-utils)
+  // Fix requires downgrading exceljs to 3.4.0 (breaking change)
+  'GHSA-c6wh-w8c3-cv3g', // glob: absolute ignore pattern bypassed when root/cwd contains braces
 ];
 
 const SEVERITY_LEVELS = ['moderate', 'high', 'critical'];
