@@ -6,7 +6,8 @@ import type { SeatingPlanData, TableWithGuests } from '@/types/api';
 import type { LayoutElement } from '@/types/models';
 import html2canvas from 'html2canvas';
 import ExcelJS from 'exceljs';
-import { BASE_VIEW, getGuestPos, getTableDimensions, resolveSeatAngles } from '@/lib/seating/geometry';
+import { BASE_VIEW, getGuestPos, getTableDimensions, resolveSeatAngles, rotatePoint } from '@/lib/seating/geometry';
+import { layoutSeatLabels, orientLabel } from '@/lib/seating/labels';
 import {
   arrangeSeats,
   clockwiseOrder,
@@ -48,6 +49,13 @@ function insideTable(table: TableWithGuests, lx: number, ly: number) {
 function localAngle(table: TableWithGuests, gx: number, gy: number) {
   const local = globalToLocal(table, gx, gy);
   return ((Math.atan2(local.y, local.x) * 180) / Math.PI + 360) % 360;
+}
+
+/** Where a guest's name (and its leader line, if it moved) goes, relative to the guest's dot in the table's frame. */
+interface NameOffset {
+  name: { x: number; y: number };
+  anchor: 'start' | 'middle' | 'end';
+  leader: { x: number; y: number } | null;
 }
 
 type GuestDrag = {
@@ -102,6 +110,8 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
   const [saveError, setSaveError] = useState(false);
   const [altHeld, setAltHeld] = useState(false);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  // Name layout per table, reused across re-renders (pointer moves) until its seats or shape change.
+  const nameLayoutCacheRef = useRef(new Map<string, { key: string; offsets: Map<string, NameOffset> }>());
   const pendingSavesRef = useRef(0);
   const saveFailedRef = useRef(false);
   const guestsChangedRef = useRef(false);
@@ -743,6 +753,55 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
     const guestCount = guests.length;
     // Guests without a saved angle at an arranged table go in its widest gap (see resolveSeatAngles).
     const resolvedAngles = resolveSeatAngles(table, guests);
+    const rotation = table.rotation || 0;
+    const preview = guestPreview?.tableId === table.id ? guestPreview : null;
+    const positions = guests.map((g, i) => {
+      const previewAngle = preview?.angles.get(g.id);
+      return getGuestPos(
+        table,
+        { seat_angle: previewAngle !== undefined ? previewAngle : resolvedAngles[i] },
+        i,
+        guestCount,
+      );
+    });
+    // Names are horizontal on screen, so overlaps are resolved in the screen's frame (rotated table)
+    // with the same rules as the PDF. While guests are being dragged, names keep the places worked
+    // out before the drag (relative to their dots), so they don't flicker; they settle on drop.
+    const layoutKey = JSON.stringify([type, width, height, rotation, guests.map((g, i) => [g.id, g.name, resolvedAngles[i]])]);
+    const cachedNames = nameLayoutCacheRef.current.get(table.id);
+    const nameOffsets = showNames && cachedNames?.key === layoutKey ? cachedNames.offsets : new Map<string, NameOffset>();
+    if (showNames && cachedNames?.key !== layoutKey) {
+      const toLocal = (q: { x: number; y: number }, dot: { x: number; y: number }) =>
+        rotatePoint(q.x - dot.x, q.y - dot.y, -rotation);
+      const items = guests.map((g, i) => {
+        const p = getGuestPos(table, { seat_angle: resolvedAngles[i] }, i, guestCount);
+        const dot = rotatePoint(p.gx, p.gy, rotation);
+        const label = rotatePoint(p.tx, p.ty, rotation);
+        // The table's own frame decides the text direction unless the table is turned.
+        const oriented = rotation % 360 === 0 ? { label, anchor: p.textAnchor } : orientLabel(dot, label);
+        return { id: g.id, text: g.name, dot, label: oriented.label, anchor: oriented.anchor };
+      });
+      const placed = layoutSeatLabels(items, { fontSize: 10, dotRadius: 8 });
+      for (const it of items) {
+        const pl = placed.get(it.id)!;
+        nameOffsets.set(it.id, {
+          name: toLocal(pl, it.dot),
+          anchor: pl.anchor,
+          leader: pl.leader ? toLocal(pl.leader, it.dot) : null,
+        });
+      }
+      nameLayoutCacheRef.current.set(table.id, { key: layoutKey, offsets: nameOffsets });
+    }
+    // Each guest's layer moves with its dot: neighbours slide out of the way, the guests being
+    // dragged follow the pointer directly.
+    const guestLayer = (g: (typeof guests)[number], i: number) => {
+      const { gx, gy } = positions[i];
+      const inBlock = !!preview?.blockIds.includes(g.id);
+      return {
+        transform: `translate(${gx}, ${gy})`,
+        style: { transform: `translate(${gx}px, ${gy}px)`, transition: inBlock ? 'none' : 'transform 150ms ease-out' },
+      };
+    };
 
     return (
       <g key={table.id} transform={`translate(${x}, ${y}) rotate(${table.rotation || 0})`}>
@@ -779,16 +838,16 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
           {table.name || table.number}
         </text>
         
-        {/* Render small dots for guests around the table */}
+        {/* Guests: leader lines underneath, then dots, then names on top (with a halo) */}
         {guests.map((g, i) => {
-          const preview = guestPreview?.tableId === table.id ? guestPreview : null;
-          const previewAngle = preview?.angles.get(g.id);
-          const { gx, gy, tx, ty, textAnchor } = getGuestPos(
-            table,
-            { seat_angle: previewAngle !== undefined ? previewAngle : resolvedAngles[i] },
-            i,
-            guestCount,
-          );
+          const leader = nameOffsets.get(g.id)?.leader;
+          return leader ? (
+            <g key={`leader-${g.id}`} {...guestLayer(g, i)} className="pointer-events-none">
+              <line x1={0} y1={0} x2={leader.x} y2={leader.y} stroke="#9CA3AF" strokeWidth={0.75} />
+            </g>
+          ) : null;
+        })}
+        {guests.map((g, i) => {
           const canDrag = isSelected;
           const inBlock = !!preview?.blockIds.includes(g.id);
           const highlighted = inBlock || hoveredBlock.has(g.id);
@@ -797,12 +856,7 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
             <g
               key={g.id}
               className={canDrag ? 'cursor-move' : 'cursor-pointer'}
-              // Neighbours slide out of the way; the guests being dragged follow the pointer directly.
-              transform={`translate(${gx}, ${gy})`}
-              style={{
-                transform: `translate(${gx}px, ${gy}px)`,
-                transition: inBlock ? 'none' : 'transform 150ms ease-out',
-              }}
+              {...guestLayer(g, i)}
               onPointerEnter={() => { if (canDrag) setHoveredGuest({ tableId: table.id, guestId: g.id }); }}
               onPointerLeave={() => setHoveredGuest(h => (h?.guestId === g.id ? null : h))}
               onPointerDown={(e) => {
@@ -818,17 +872,27 @@ export function SeatingLayout({ data, onUpdate, apiBase = '/api/admin/seating' }
             >
               {highlighted && <circle r={12} fill="none" stroke="#4F46E5" strokeWidth={2} strokeOpacity={0.5} />}
               <circle r={8} fill={inBlock ? '#4F46E5' : '#8B5CF6'} />
-              {showNames && (
-                <text
-                  x={tx - gx} y={ty - gy}
-                  fontSize="10"
-                  textAnchor={textAnchor}
-                  className="pointer-events-none select-none fill-gray-600"
-                  transform={`rotate(${- (table.rotation || 0)}, ${tx - gx}, ${ty - gy})`}
-                >
-                  {g.name}
-                </text>
-              )}
+            </g>
+          );
+        })}
+        {guests.map((g, i) => {
+          const off = nameOffsets.get(g.id);
+          if (!off) return null;
+          return (
+            <g key={`name-${g.id}`} {...guestLayer(g, i)} className="pointer-events-none select-none">
+              <text
+                x={off.name.x} y={off.name.y}
+                fontSize="10"
+                textAnchor={off.anchor}
+                className="fill-gray-600"
+                stroke="white"
+                strokeWidth={3}
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                transform={`rotate(${-rotation}, ${off.name.x}, ${off.name.y})`}
+              >
+                {g.name}
+              </text>
             </g>
           );
         })}

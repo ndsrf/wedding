@@ -14,6 +14,7 @@ jest.mock('@react-pdf/renderer', () => {
     Svg: mk('Svg'),
     Circle: mk('Circle'),
     Line: mk('Line'),
+    Rect: mk('Rect'),
     Polygon: mk('Polygon'),
     G: mk('G'),
     StyleSheet: {
@@ -32,6 +33,7 @@ import {
   SeatingPlanPDF,
   assignFamilyColors,
   computeOrderedTableGuests,
+  layoutPositionedLabels,
   getSeatingPdfLabels,
   FAMILY_PALETTE,
   type SeatingPdfTable,
@@ -102,6 +104,34 @@ describe('Seating Plan PDF Helpers', () => {
     const ordered = computeOrderedTableGuests(table);
     expect(ordered.map((o) => o.guest.id)).toEqual(['g-top', 'g-right', 'g-bottom', 'g-left']);
     expect(ordered.map((o) => o.seatNumber)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('keeps guest names apart and off their own seats on a crowded, turned table', () => {
+    const names = ['Alejandro Ortiz', 'María Gutiérrez', 'Inés Sánchez', 'Óscar Castro', 'Nuria Suárez', 'Ana'];
+    for (const rotation of [0, 30, 90]) {
+      const table: SeatingPdfTable = {
+        id: 't1', number: 1, capacity: 8, type: 'rectangle', width: 200, height: 80, rotation,
+        // five guests squeezed along one long side, three on the other
+        guests: [228, 247, 270, 293, 312, 70, 90, 110].map((a, i) => ({
+          id: `g${i}`, name: names[i % names.length], familyId: `f${i}`, familyName: 'F', type: 'ADULT' as const, seatAngle: a,
+          dietaryRestrictions: i === 2 ? 'Vegan' : null,
+        })),
+      };
+      const positioned = computeOrderedTableGuests(table, 14, 18);
+      const placed = layoutPositionedLabels(positioned, 22, 8.5, 8.5, (pg) => Boolean(pg.guest.dietaryRestrictions));
+      const boxes = positioned.map((pg) => placed.get(pg.guest.id)!.box);
+      for (let i = 0; i < boxes.length; i++) {
+        const pg = positioned[i];
+        const b = boxes[i];
+        // nearest point of the name to its own seat is outside the seat
+        expect(Math.hypot(Math.max(b.left - pg.gx, 0, pg.gx - b.right), Math.max(b.top - pg.gy, 0, pg.gy - b.bottom))).toBeGreaterThanOrEqual(8.5);
+        for (let j = i + 1; j < boxes.length; j++) {
+          const c = boxes[j];
+          const overlap = Math.min(b.right, c.right) - Math.max(b.left, c.left) > 0.01 && Math.min(b.bottom, c.bottom) - Math.max(b.top, c.top) > 0.01;
+          expect(overlap).toBe(false);
+        }
+      }
+    }
   });
 
   it('returns localized labels for supported languages with EN fallback', () => {

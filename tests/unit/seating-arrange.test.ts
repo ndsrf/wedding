@@ -274,25 +274,93 @@ describe('arrangeSeats – families stay together when moving families', () => {
     expect(contiguous(out, ['blanco1', 'blanco2'])).toBe(false);
   });
 
-  it('never splits a family in family mode (random drags)', () => {
-    const tables = [round, rect, { type: 'square', width: 80, height: 80 }, { type: 'circle', width: 80, height: 80 }];
+  it('never splits a family in family mode (random seats and drags)', () => {
+    const tables = [round, rect, { type: 'rectangle', width: 300, height: 60 }, { type: 'square', width: 80, height: 80 }];
     let seed = 7;
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let trial = 0; trial < 300; trial++) {
+    for (let trial = 0; trial < 600; trial++) {
       const table = tables[trial % tables.length];
-      const n = 2 + Math.floor(rand() * 10);
-      const gs: SeatedGuest[] = Array.from({ length: n }, (_, i) => ({ id: `g${i}`, family_id: `f${Math.floor(i / (1 + (trial % 3)))}` }));
-      const a = currentSeatAngles(table, gs);
+      const n = 3 + Math.floor(rand() * 10);
+      // guests at random places, families as runs of 1–4 people next to each other
+      const raw = Array.from({ length: n }, () => rand() * 360).sort((x, y) => x - y);
+      const turn = rand() * 360;
+      const gs: SeatedGuest[] = [];
+      for (let i = 0, f = 0, left = 0; i < n; i++) {
+        if (left === 0) { f++; left = 1 + Math.floor(rand() * 4); }
+        left--;
+        gs.push({ id: `g${i}`, family_id: `f${f}` });
+      }
+      const a = new Map(gs.map((g, i) => [g.id, normalizeAngle(raw[i] + turn)]));
       const grab = `g${Math.floor(rand() * n)}`;
       const blockIds = familyBlock(table, gs, a, grab);
       const g = familyGroups(table, gs, a);
       const sp = seatSpacing(table, n);
+      const delta = rand() * 360 - 180;
       for (const mode of ['nudge', 'spread'] as const) {
-        const out = arrangeSeats({ table, angles: a, blockIds, anchorId: grab, delta: rand() * 360 - 180, mode, minDistance: sp, groups: g });
-        for (const group of g) expect(contiguous(out, group)).toBe(true);
+        const out = arrangeSeats({ table, angles: a, blockIds, anchorId: grab, delta, mode, minDistance: sp, groups: g });
+        for (const group of g) expect(contiguous(out, group.filter((id) => !blockIds.includes(id)))).toBe(true);
+        expect(contiguous(out, blockIds)).toBe(true);
         expect(out.size).toBe(n);
       }
     }
+  });
+
+  // A couple facing each other across a long table, with a family and a single guest at the left end.
+  const longTable = { type: 'rectangle', width: 220, height: 80 };
+  const across: SeatedGuest[] = [
+    { id: 'a1', family_id: 'a' },
+    { id: 'a2', family_id: 'a' },
+    { id: 'b', family_id: 'b' },
+    { id: 'c', family_id: 'b' },
+    { id: 'd', family_id: 'd' },
+  ];
+
+  it('does not split a couple sitting across a long table', () => {
+    const a = angleMap({ a1: 260, a2: 100, b: 160, c: 170, d: 215 });
+    const g = familyGroups(longTable, across, a);
+    expect(g).toContainEqual(expect.arrayContaining(['a1', 'a2']));
+    const out = arrangeSeats({ table: longTable, angles: a, blockIds: ['b', 'c'], anchorId: 'b', delta: 180, mode: 'nudge', minDistance: seatSpacing(longTable, 5), groups: g });
+    expect(contiguous(out, ['a1', 'a2'])).toBe(true);
+  });
+
+  it('leaves the other end of the table alone when that couple moves a little', () => {
+    const a = angleMap({ a1: 260, a2: 100, b: 150, c: 170, d: 215 });
+    const g = familyGroups(longTable, across, a);
+    const blockIds = familyBlock(longTable, across, a, 'a1');
+    for (const mode of ['nudge', 'spread'] as const) {
+      const out = arrangeSeats({ table: longTable, angles: a, blockIds, anchorId: 'a1', delta: 5, mode, minDistance: seatSpacing(longTable, 5), groups: g });
+      for (const id of ['b', 'c', 'd']) expect(Math.abs(out.get(id)! - a.get(id)!)).toBeLessThan(15);
+    }
+  });
+
+  it('keeps a family\'s spacing along the edge when it is pushed round a corner', () => {
+    const narrow = { type: 'rectangle', width: 300, height: 60 };
+    const gs: SeatedGuest[] = [
+      { id: 'f1', family_id: 'f' }, { id: 'f2', family_id: 'f' }, { id: 'f3', family_id: 'f' },
+      { id: 'me', family_id: 'me' },
+    ];
+    const dist = (out: Map<string, number>, x: string, y: string) => {
+      const p = dot(narrow, out.get(x)!);
+      const q = dot(narrow, out.get(y)!);
+      return Math.hypot(p.x - q.x, p.y - q.y);
+    };
+    let seed = 99;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let trial = 0; trial < 300; trial++) {
+      const base = rand() * 360;
+      const a = angleMap({ f1: base, f2: base + 8 + rand() * 10, f3: base + 20 + rand() * 10, me: base + 60 + rand() * 200 });
+      const g = familyGroups(narrow, gs, a);
+      const out = arrangeSeats({ table: narrow, angles: a, blockIds: ['me'], anchorId: 'me', delta: rand() * 120 - 60, mode: 'nudge', minDistance: seatSpacing(narrow, 4), groups: g });
+      for (const [x, y] of [['f1', 'f2'], ['f2', 'f3']]) {
+        if (dist(a, x, y) >= MIN_SEAT_DISTANCE) expect(dist(out, x, y)).toBeGreaterThanOrEqual(16); // dots never touch
+      }
+    }
+  });
+
+  it('keeps the guest under the pointer following the drag on a rectangle', () => {
+    const a = angleMap({ x1: 250, x2: 265, y: 90 });
+    const out = arrangeSeats({ table: longTable, angles: a, blockIds: ['x1', 'x2'], anchorId: 'x2', delta: -40, mode: 'nudge' });
+    expect(out.get('x2')).toBeCloseTo(225, 1);
   });
 });
 

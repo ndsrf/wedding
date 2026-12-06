@@ -9,6 +9,7 @@ import {
   Svg,
   Circle,
   Line,
+  Rect,
   Polygon,
   G,
 } from '@react-pdf/renderer';
@@ -21,6 +22,7 @@ import {
   clockwiseAngleFromTop,
   resolveSeatAngles,
 } from '@/lib/seating/geometry';
+import { layoutSeatLabels, orientLabel, type PlacedLabel } from '@/lib/seating/labels';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -249,6 +251,8 @@ const GRAY_300 = '#d1d5db';
 const GRAY_200 = '#e5e7eb';
 const GRAY_100 = '#f3f4f6';
 const GRAY_50 = '#f9fafb';
+/** Background of the drawings: names that moved sit on a patch of it, hiding leader lines behind them. */
+const DRAWING_BG = '#fafafa';
 const AMBER_700 = '#b45309';
 const AMBER_500 = '#f59e0b';
 const AMBER_50 = '#fffbeb';
@@ -317,25 +321,15 @@ export function computeOrderedTableGuests(
   const raw = table.guests.map((guest, i) => {
     const local = getGuestPos(table, { seat_angle: angles[i] }, i, count, dotGap, labelGap);
     const dot = rotatePoint(local.gx, local.gy, rotation);
-    const lbl = rotatePoint(local.tx, local.ty, rotation);
-    const len = Math.hypot(dot.x, dot.y) || 1;
-    const ux = dot.x / len;
-    const uy = dot.y / len;
-
-    let textAnchor: 'start' | 'middle' | 'end' = 'middle';
-    if (ux > 0.25) textAnchor = 'start';
-    else if (ux < -0.25) textAnchor = 'end';
-
-    // Nudge baseline slightly vertically for readability
-    const tyAdj = uy < -0.5 ? -3 : uy > 0.5 ? 7 : 3;
+    const { label, anchor } = orientLabel(dot, rotatePoint(local.tx, local.ty, rotation));
 
     return {
       guest,
       gx: dot.x,
       gy: dot.y,
-      tx: lbl.x,
-      ty: lbl.y + tyAdj,
-      textAnchor,
+      tx: label.x,
+      ty: label.y,
+      textAnchor: anchor,
       angleFromTop: clockwiseAngleFromTop(dot.x, dot.y),
     };
   });
@@ -364,6 +358,32 @@ function getRotatedRectPoints(
     rotatePoint(-hw, hh, rotation),
   ];
   return corners.map((c) => `${(cx + c.x).toFixed(2)},${(cy + c.y).toFixed(2)}`).join(' ');
+}
+
+/**
+ * Final name positions for a table's guests (relative to the table centre), moved apart where
+ * they would overlap — same rules as the seating editor.
+ */
+export function layoutPositionedLabels(
+  positioned: PositionedGuest[],
+  maxChars: number,
+  fontSize: number,
+  dotRadius: number,
+  isBold: (pg: PositionedGuest) => boolean = () => false,
+): Map<string, PlacedLabel & { text: string }> {
+  const texts = new Map(positioned.map((pg) => [pg.guest.id, truncateText(pg.guest.name, maxChars)]));
+  const placed = layoutSeatLabels(
+    positioned.map((pg) => ({
+      id: pg.guest.id,
+      text: texts.get(pg.guest.id)!,
+      dot: { x: pg.gx, y: pg.gy },
+      label: { x: pg.tx, y: pg.ty },
+      anchor: pg.textAnchor,
+      bold: isBold(pg),
+    })),
+    { fontSize, dotRadius },
+  );
+  return new Map([...placed].map(([id, pl]) => [id, { ...pl, text: texts.get(id)! }]));
 }
 
 function truncateText(text: string, maxLen: number): string {
@@ -530,7 +550,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY_200,
     borderRadius: 6,
-    backgroundColor: '#fafafa',
+    backgroundColor: DRAWING_BG,
     padding: 6,
     justifyContent: 'center',
     alignItems: 'center',
@@ -604,7 +624,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY_200,
     borderRadius: 6,
-    backgroundColor: '#fafafa',
+    backgroundColor: DRAWING_BG,
     padding: 6,
     alignItems: 'center',
     marginBottom: 8,
@@ -978,10 +998,23 @@ function FloorplanSvg({
     if (y + pad > maxY) maxY = y + pad;
   };
 
+  // Guest positions and (de-overlapped) names per table, computed once for sizing and drawing.
+  const guestsByTable = new Map(
+    effectiveTables.map((t) => {
+      const positioned = showGuests ? computeOrderedTableGuests(t) : [];
+      return [t.id, { positioned, names: layoutPositionedLabels(positioned, 14, 7.5, 6.5) }] as const;
+    }),
+  );
+
   for (const t of effectiveTables) {
     const { width, height } = getTableDimensions(t);
     const radius = Math.hypot((width * tableScale) / 2, (height * tableScale) / 2) + (showGuests ? 65 : 18);
     includePoint(t.x, t.y, radius);
+    // Names moved further out to avoid each other must stay inside the drawing.
+    for (const { box } of guestsByTable.get(t.id)!.names.values()) {
+      includePoint(t.x + box.left, t.y + box.top, 6);
+      includePoint(t.x + box.right, t.y + box.bottom, 6);
+    }
   }
 
   for (const el of layoutElements) {
@@ -1074,7 +1107,7 @@ function FloorplanSvg({
         const rotation = table.rotation || 0;
         const fillColor = table.color && table.color !== '#ffffff' ? table.color : '#ffffff';
         const familyColors = showGuests ? assignFamilyColors(table.guests) : null;
-        const positioned = showGuests ? computeOrderedTableGuests(table) : [];
+        const { positioned, names } = guestsByTable.get(table.id)!;
         const displayName = getTableDisplayName(table, labels);
 
         // Larger, print-legible typography on the tables-only page
@@ -1163,37 +1196,59 @@ function FloorplanSvg({
               </>
             )}
 
-            {/* Guest dots & compact labels (Page 1 only) */}
+            {/* Guest dots & compact labels (Page 1 only): leader lines, then dots, then names on top */}
+            {showGuests &&
+              positioned.map((pg) => {
+                const leader = names.get(pg.guest.id)!.leader;
+                return leader ? (
+                  <Line
+                    key={`leader-${pg.guest.id}`}
+                    x1={table.x + pg.gx}
+                    y1={table.y + pg.gy}
+                    x2={table.x + leader.x}
+                    y2={table.y + leader.y}
+                    stroke={GRAY_400}
+                    strokeWidth={0.6}
+                  />
+                ) : null;
+              })}
             {showGuests &&
               positioned.map((pg) => {
                 const color = familyColors?.get(pg.guest.familyId)?.accent ?? '#8b5cf6';
                 const hasDietary = Boolean(pg.guest.dietaryRestrictions?.trim());
                 const cx = table.x + pg.gx;
                 const cy = table.y + pg.gy;
-                const lx = table.x + pg.tx;
-                const ly = table.y + pg.ty;
-
                 return (
-                  <G key={pg.guest.id}>
+                  <G key={`dot-${pg.guest.id}`}>
                     {hasDietary && (
-                      <Circle
-                        cx={cx}
-                        cy={cy}
-                        r={9.5}
-                        fill="none"
-                        stroke={AMBER_500}
-                        strokeWidth={1.5}
-                      />
+                      <Circle cx={cx} cy={cy} r={9.5} fill="none" stroke={AMBER_500} strokeWidth={1.5} />
                     )}
                     <Circle cx={cx} cy={cy} r={6.5} fill={color} />
+                  </G>
+                );
+              })}
+            {showGuests &&
+              positioned.map((pg) => {
+                const name = names.get(pg.guest.id)!;
+                return (
+                  <G key={`name-${pg.guest.id}`}>
+                    {name.leader && (
+                      <Rect
+                        x={table.x + name.box.left}
+                        y={table.y + name.box.top}
+                        width={name.box.right - name.box.left}
+                        height={name.box.bottom - name.box.top}
+                        fill={DRAWING_BG}
+                      />
+                    )}
                     <Text
-                      x={lx}
-                      y={ly}
-                      textAnchor={pg.textAnchor}
+                      x={table.x + name.x}
+                      y={table.y + name.y}
+                      textAnchor={name.anchor}
                       fill={GRAY_700}
                       style={{ fontSize: 7.5 }}
                     >
-                      {truncateText(pg.guest.name, 14)}
+                      {name.text}
                     </Text>
                   </G>
                 );
@@ -1245,18 +1300,20 @@ function SingleTableDiagramSvg({
           rotatePoint(-width / 2, height / 2, rotation),
         ];
 
+  const isBold = (pg: PositionedGuest) => Boolean(pg.guest.dietaryRestrictions?.trim());
+  const names = layoutPositionedLabels(positioned, 22, 8.5, 11.5, isBold);
+
   let minX = Math.min(...corners.map((c) => c.x)) - 25;
   let maxX = Math.max(...corners.map((c) => c.x)) + 25;
   let minY = Math.min(...corners.map((c) => c.y)) - 25;
   let maxY = Math.max(...corners.map((c) => c.y)) + 25;
 
   for (const pg of positioned) {
-    // Extra horizontal margin for guest name text
-    const nameMarginX = pg.textAnchor === 'middle' ? 45 : 95;
-    minX = Math.min(minX, pg.gx - 20, pg.tx - (pg.textAnchor === 'end' ? nameMarginX : pg.textAnchor === 'middle' ? 45 : 10));
-    maxX = Math.max(maxX, pg.gx + 20, pg.tx + (pg.textAnchor === 'start' ? nameMarginX : pg.textAnchor === 'middle' ? 45 : 10));
-    minY = Math.min(minY, pg.gy - 20, pg.ty - 14);
-    maxY = Math.max(maxY, pg.gy + 20, pg.ty + 14);
+    const { box } = names.get(pg.guest.id)!;
+    minX = Math.min(minX, pg.gx - 20, box.left - 8);
+    maxX = Math.max(maxX, pg.gx + 20, box.right + 8);
+    minY = Math.min(minY, pg.gy - 20, box.top - 6);
+    maxY = Math.max(maxY, pg.gy + 20, box.bottom + 6);
   }
 
   const contentW = Math.max(180, maxX - minX);
@@ -1346,22 +1403,27 @@ function SingleTableDiagramSvg({
         {`${table.guests.length} / ${table.capacity}`}
       </Text>
 
-      {/* Guests around the table */}
+      {/* Guests around the table: leader lines, then seats, then names on top */}
+      {positioned.map((pg) => {
+        const leader = names.get(pg.guest.id)!.leader;
+        return leader ? (
+          <Line
+            key={`leader-${pg.guest.id}`}
+            x1={pg.gx}
+            y1={pg.gy}
+            x2={leader.x}
+            y2={leader.y}
+            stroke={GRAY_400}
+            strokeWidth={0.8}
+          />
+        ) : null;
+      })}
       {positioned.map((pg) => {
         const color = familyColors.get(pg.guest.familyId)?.accent ?? '#8b5cf6';
-        const hasDietary = Boolean(pg.guest.dietaryRestrictions?.trim());
-
         return (
-          <G key={pg.guest.id}>
-            {hasDietary && (
-              <Circle
-                cx={pg.gx}
-                cy={pg.gy}
-                r={11.5}
-                fill="none"
-                stroke={AMBER_500}
-                strokeWidth={2}
-              />
+          <G key={`seat-${pg.guest.id}`}>
+            {isBold(pg) && (
+              <Circle cx={pg.gx} cy={pg.gy} r={11.5} fill="none" stroke={AMBER_500} strokeWidth={2} />
             )}
             <Circle cx={pg.gx} cy={pg.gy} r={8.5} fill={color} />
             <Text
@@ -1373,14 +1435,30 @@ function SingleTableDiagramSvg({
             >
               {String(pg.seatNumber)}
             </Text>
+          </G>
+        );
+      })}
+      {positioned.map((pg) => {
+        const name = names.get(pg.guest.id)!;
+        return (
+          <G key={`name-${pg.guest.id}`}>
+            {name.leader && (
+              <Rect
+                x={name.box.left}
+                y={name.box.top}
+                width={name.box.right - name.box.left}
+                height={name.box.bottom - name.box.top}
+                fill={DRAWING_BG}
+              />
+            )}
             <Text
-              x={pg.tx}
-              y={pg.ty}
-              textAnchor={pg.textAnchor}
+              x={name.x}
+              y={name.y}
+              textAnchor={name.anchor}
               fill={GRAY_900}
-              style={{ fontSize: 8.5, fontFamily: hasDietary ? 'Helvetica-Bold' : 'Helvetica' }}
+              style={{ fontSize: 8.5, fontFamily: isBold(pg) ? 'Helvetica-Bold' : 'Helvetica' }}
             >
-              {truncateText(pg.guest.name, 22)}
+              {name.text}
             </Text>
           </G>
         );
