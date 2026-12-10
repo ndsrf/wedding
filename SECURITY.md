@@ -110,6 +110,11 @@ This document tracks known security vulnerabilities that have been assessed and 
 
 ### Recently Fixed
 
+#### 2026-12-10
+- Raised two `overrides` in `package.json`:
+  - **unzipper** (HIGH): `^0.12.5`, resolved [GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464). `exceljs` pins `^0.10.11`; it only uses `unzipper` for streaming reads. The new version optionally requires `@aws-sdk/client-s3`, stubbed out in `next.config.js`
+  - **protobufjs** (MODERATE): `>=8.8.0`, resolved [GHSA-vr58-973w-rrxh](https://github.com/advisories/GHSA-vr58-973w-rrxh), [GHSA-85hq-9rm8-3w8q](https://github.com/advisories/GHSA-85hq-9rm8-3w8q), [GHSA-v773-3wx6-qc35](https://github.com/advisories/GHSA-v773-3wx6-qc35)
+
 #### 2026-09-28
 - Ran security audit and remediated 26+ vulnerabilities across dependencies:
   - **sharp** updated to 0.35.5 (along with `@img/sharp-linux-x64@0.35.5` and `@img/sharp-libvips-linux-x64@1.3.4`): resolves [GHSA-rgj7-g3m4-5g8c](https://github.com/advisories/GHSA-rgj7-g3m4-5g8c) and [GHSA-f88m-g3jw-g9cj](https://github.com/advisories/GHSA-f88m-g3jw-g9cj) (libvips and libheif vulnerabilities)
