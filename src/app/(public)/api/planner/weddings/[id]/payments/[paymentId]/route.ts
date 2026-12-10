@@ -1,7 +1,8 @@
 /**
  * Wedding Planner - Single Payment API Route
  *
- * PATCH /api/planner/weddings/:id/payments/:paymentId - Update payment status
+ * PATCH  /api/planner/weddings/:id/payments/:paymentId - Update payment status or details
+ * DELETE /api/planner/weddings/:id/payments/:paymentId - Delete a payment
  *
  * Thin auth-and-dispatch wrapper. Business logic lives in
  * src/lib/payments/api-handlers.ts
@@ -12,7 +13,11 @@ import { requireRole } from '@/lib/auth/middleware';
 import type { APIResponse } from '@/types/api';
 import { API_ERROR_CODES } from '@/types/api';
 import { validatePlannerAccess } from '@/lib/guests/planner-access';
-import { updatePaymentHandler, handlePaymentApiError } from '@/lib/payments/api-handlers';
+import {
+  updatePaymentHandler,
+  deletePaymentHandler,
+  handlePaymentApiError,
+} from '@/lib/payments/api-handlers';
 
 const missingPlannerId = (): NextResponse => {
   const body: APIResponse = {
@@ -33,8 +38,24 @@ export async function PATCH(
     const denied = await validatePlannerAccess(user.planner_id, weddingId);
     if (denied) return denied;
     const body = await request.json();
-    return updatePaymentHandler(weddingId, paymentId, body, user.id);
+    return await updatePaymentHandler(weddingId, paymentId, body, user.id);
   } catch (error) {
     return handlePaymentApiError(error, { operation: 'update payment' });
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string; paymentId: string }> },
+) {
+  try {
+    const user = await requireRole('planner');
+    if (!user.planner_id) return missingPlannerId();
+    const { id: weddingId, paymentId } = await params;
+    const denied = await validatePlannerAccess(user.planner_id, weddingId);
+    if (denied) return denied;
+    return await deletePaymentHandler(weddingId, paymentId, user.id);
+  } catch (error) {
+    return handlePaymentApiError(error, { operation: 'delete payment' });
   }
 }

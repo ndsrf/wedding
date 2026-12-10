@@ -1921,7 +1921,9 @@
         "messageRead": "Message Lu",
         "messageFailed": "Message Échoué",
         "messageReceived": "Message Reçu",
-        "aiReplySent": "Réponse IA Envoyée"
+        "aiReplySent": "Réponse IA Envoyée",
+        "giftUpdated": "Cadeau modifié",
+        "giftDeleted": "Cadeau supprimé"
       },
       "eventTypes": {
         "LINK_OPENED": "Lien Ouvert",
@@ -1938,7 +1940,9 @@
         "MESSAGE_READ": "Message Lu",
         "MESSAGE_FAILED": "Message Échoué",
         "MESSAGE_RECEIVED": "Message Reçu",
-        "AI_REPLY_SENT": "Réponse IA Envoyée"
+        "AI_REPLY_SENT": "Réponse IA Envoyée",
+        "GIFT_UPDATED": "Cadeau modifié",
+        "GIFT_DELETED": "Cadeau supprimé"
       }
     },
     "saveTheDate": {
@@ -2018,6 +2022,52 @@
         "plannedIncome": "Revenus Prévus",
         "difference": "Différence (Prévu - Réel)",
         "saving": "Enregistrement..."
+      },
+      "tracking": "Suivi des cadeaux",
+      "showFamilies": "Afficher les familles",
+      "filterFamiliesDesc": "Filtrer les familles affichées dans la liste déroulante",
+      "filterFamilies": {
+        "all": "Toutes les familles",
+        "attending": "Présentes uniquement",
+        "notAttending": "Absentes uniquement"
+      },
+      "stats": {
+        "totalPayments": "Total des cadeaux"
+      },
+      "editTitle": "Modifier le cadeau",
+      "saving": "Enregistrement...",
+      "deleteConfirm": "Supprimer le cadeau de {amount} de {family} ? Cette action est irréversible.",
+      "summary": {
+        "total": "Total enregistré",
+        "progressTitle": "Qui a offert un cadeau (parmi les présents)",
+        "families": "Familles",
+        "guests": "Invités",
+        "givenOf": "{given, plural, one {# sur {total} a offert un cadeau} other {# sur {total} ont offert un cadeau}}",
+        "missing": "Il en manque {count}",
+        "averagesTitle": "Moyennes et totaux",
+        "group": "Groupe",
+        "perFamily": "Moyenne par famille",
+        "perGuest": "Moyenne par invité",
+        "attending": "Présents",
+        "declined": "Absents",
+        "unconfirmed": "Non confirmés",
+        "averagesNote": "Les moyennes ne comptent que les familles ayant offert un cadeau. Pour les familles présentes, seuls les invités qui viennent sont comptés.",
+        "splitByMethod": "Séparer par mode de paiement",
+        "givingFamilies": "Familles donatrices",
+        "pendingIncluded": "Dont {amount} en attente"
+      },
+      "method": "Mode de paiement",
+      "methods": {
+        "CASH": "Espèces",
+        "BANK_TRANSFER": "Virement bancaire",
+        "BIZUM": "Bizum",
+        "REVOLUT": "Revolut",
+        "PAYPAL": "PayPal"
+      },
+      "referencePlaceholder": "ex. REF-12345",
+      "errors": {
+        "TRANSACTION_DATE_FUTURE": "La date de transaction ne peut pas être dans le futur",
+        "TRANSACTION_DATE_TOO_OLD": "La date de transaction ne peut pas remonter à plus d’un an"
       }
     },
     "deleteDialog": {

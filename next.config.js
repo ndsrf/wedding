@@ -32,6 +32,9 @@ const nextConfig = {
     if (isServer) {
       config.ignoreWarnings = [{ module: /opentelemetry/ }];
     }
+    // unzipper (via exceljs) requires the AWS SDK only to open zips stored in S3,
+    // which we never do. It is not installed, so stub it out for the bundler.
+    config.resolve.alias['@aws-sdk/client-s3'] = false;
     return config;
   },
   env: {

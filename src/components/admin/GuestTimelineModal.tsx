@@ -54,6 +54,8 @@ const getEventIcon = (eventType: EventType | 'GUEST_CREATED'): string => {
     MESSAGE_FAILED: '❌',
     MESSAGE_RECEIVED: '💬',
     AI_REPLY_SENT: '🤖',
+    GIFT_UPDATED: '✏️',
+    GIFT_DELETED: '🗑️',
   };
   return icons[eventType] || '📌';
 };
@@ -77,6 +79,8 @@ const getEventColor = (eventType: EventType | 'GUEST_CREATED'): string => {
     MESSAGE_FAILED: 'bg-red-100 text-red-800',
     MESSAGE_RECEIVED: 'bg-violet-100 text-violet-800',
     AI_REPLY_SENT: 'bg-sky-100 text-sky-800',
+    GIFT_UPDATED: 'bg-purple-100 text-purple-800',
+    GIFT_DELETED: 'bg-red-100 text-red-800',
   };
   return colors[eventType] || 'bg-gray-100 text-gray-800';
 };

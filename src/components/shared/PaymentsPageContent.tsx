@@ -10,9 +10,11 @@
 'use client';
 
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
-import { PaymentList } from '@/components/admin/PaymentList';
-import { PaymentForm } from '@/components/admin/PaymentForm';
+import { useTranslations, useFormatter } from 'next-intl';
+import { PaymentList, type PaymentItem } from '@/components/admin/PaymentList';
+import { PaymentForm, type PaymentFormValues } from '@/components/admin/PaymentForm';
+import { GiftSummaryCards } from '@/components/shared/GiftSummaryCards';
+import type { GiftSummary } from '@/types/api';
 import type { GiftStatus } from '@/types/models';
 
 export interface PaymentsApiPaths {
@@ -22,23 +24,6 @@ export interface PaymentsApiPaths {
   guests: string;
   /** /api/admin/wedding   OR  /api/planner/weddings/:id */
   wedding: string;
-}
-
-interface PaymentItem {
-  id: string;
-  family_id: string;
-  wedding_id: string;
-  amount: number;
-  reference_code_used: string | null;
-  auto_matched: boolean;
-  status: GiftStatus;
-  transaction_date: string; // JSON wire format — always a string from the API
-  created_at: string;
-  family: {
-    id: string;
-    name: string;
-    email: string | null;
-  };
 }
 
 interface Family {
@@ -60,6 +45,9 @@ interface PaymentsPageContentProps {
 
 export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPageContentProps) {
   const t = useTranslations();
+  const format = useFormatter();
+  const [summary, setSummary] = useState<GiftSummary | null>(null);
+  const [editing, setEditing] = useState<PaymentItem | null>(null);
   const [payments, setPayments] = useState<PaymentItem[]>([]);
   const [families, setFamilies] = useState<Family[]>([]);
   const [filters, setFilters] = useState<Filters>({});
@@ -80,7 +68,6 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
     pending: 0,
     received: 0,
     confirmed: 0,
-    totalAmount: 0,
   });
 
   const fetchPayments = useCallback(async () => {
@@ -98,6 +85,10 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
         setTotalPages(data.data.pagination.totalPages);
         // Use server-computed stats so they reflect ALL payments, not just the current page
         setStats(data.data.stats);
+        setSummary(data.data.summary);
+        // Deleting the last item of the last page leaves the page out of range
+        const lastPage = Math.max(1, data.data.pagination.totalPages);
+        if (page > lastPage) setPage(lastPage);
       }
     } catch (error) {
       console.error('Error fetching payments:', error);
@@ -221,33 +212,74 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
     }
   };
 
-  const handleRecordPayment = async (data: {
-    family_id: string;
-    amount: number;
-    transaction_date: string;
-    reference_code_used?: string;
-  }) => {
-    const response = await fetch(apiPaths.payments, {
-      method: 'POST',
+  const closeForm = () => {
+    setShowForm(false);
+    setEditing(null);
+  };
+
+  const handleSubmitPayment = async (data: PaymentFormValues) => {
+    // An unchanged date is not resent: the API rejects dates over a year old,
+    // which would block editing any other field of an old gift.
+    const body: Partial<PaymentFormValues> = { ...data };
+    if (editing && data.transaction_date.slice(0, 10) === editing.transaction_date.slice(0, 10)) {
+      delete body.transaction_date;
+    }
+
+    const response = await fetch(editing ? `${apiPaths.payments}/${editing.id}` : apiPaths.payments, {
+      method: editing ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(body),
     });
 
     const result = await response.json();
 
     if (!result.success) {
-      throw new Error(result.error?.message || t('common.errors.generic'));
+      const code = result.error?.code;
+      if (code === 'TRANSACTION_DATE_FUTURE' || code === 'TRANSACTION_DATE_TOO_OLD') {
+        throw new Error(t(`admin.payments.errors.${code}`));
+      }
+      throw new Error(t('common.errors.generic'));
     }
 
-    setShowForm(false);
+    closeForm();
     fetchPayments();
   };
 
+  const handleEdit = (payment: PaymentItem) => {
+    setEditing(payment);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDelete = async (payment: PaymentItem) => {
+    const message = t('admin.payments.deleteConfirm', {
+      amount: formatCurrency(payment.amount),
+      family: payment.family.name,
+    });
+    if (!window.confirm(message)) return;
+
+    try {
+      const response = await fetch(`${apiPaths.payments}/${payment.id}`, { method: 'DELETE' });
+      if (!response.ok) {
+        window.alert(t('common.errors.generic'));
+        return;
+      }
+      if (editing?.id === payment.id) closeForm();
+      fetchPayments();
+    } catch (error) {
+      console.error('Error deleting payment:', error);
+      window.alert(t('common.errors.generic'));
+    }
+  };
+
+  // The family being edited may be hidden by the attendance filter
+  const formFamilies =
+    editing && !families.some((f) => f.id === editing.family_id)
+      ? [{ id: editing.family_id, name: editing.family.name }, ...families]
+      : families;
+
   const formatCurrency = (amount: number): string => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'EUR',
-    }).format(amount);
+    return format.number(amount, { style: 'currency', currency: 'EUR' });
   };
 
   return (
@@ -260,13 +292,15 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
         {!isReadOnly && (
           <div className="flex justify-end mb-6">
             <button
-              onClick={() => setShowForm(!showForm)}
+              onClick={() => (showForm ? closeForm() : setShowForm(true))}
               className="px-4 py-3 text-sm font-medium text-white bg-purple-600 border border-transparent rounded-md hover:bg-purple-700"
             >
               {showForm ? t('common.buttons.cancel') : t('admin.payments.record')}
             </button>
           </div>
         )}
+
+        {summary && <GiftSummaryCards summary={summary} />}
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
@@ -293,7 +327,7 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
           const pg = plannedGuests !== '' ? Number(plannedGuests) : 0;
           const pgpp = plannedGiftPerPerson !== '' ? Number(plannedGiftPerPerson) : 0;
           const plannedIncome = pg * pgpp;
-          const diff = plannedIncome - stats.totalAmount;
+          const diff = plannedIncome - (summary?.totalAmount ?? 0);
           const inputCls =
             'w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 sm:text-sm bg-white text-gray-900';
           return (
@@ -390,9 +424,11 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
               <p className="mt-1 text-xs text-gray-600">{t('admin.payments.filterFamiliesDesc')}</p>
             </div>
             <PaymentForm
-              families={families}
-              onSubmit={handleRecordPayment}
-              onCancel={() => setShowForm(false)}
+              key={editing?.id ?? 'new'}
+              families={formFamilies}
+              initialValues={editing ?? undefined}
+              onSubmit={handleSubmitPayment}
+              onCancel={closeForm}
             />
           </div>
         )}
@@ -433,6 +469,8 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
         <PaymentList
           payments={payments}
           onUpdateStatus={isReadOnly ? undefined : handleUpdateStatus}
+          onEdit={isReadOnly ? undefined : handleEdit}
+          onDelete={isReadOnly ? undefined : handleDelete}
           loading={loading}
         />
 

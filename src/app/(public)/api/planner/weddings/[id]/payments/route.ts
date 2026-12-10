@@ -37,7 +37,7 @@ export async function GET(
     const { id: weddingId } = await params;
     const denied = await validatePlannerAccess(user.planner_id, weddingId);
     if (denied) return denied;
-    return listPaymentsHandler(weddingId, new URL(request.url).searchParams);
+    return await listPaymentsHandler(weddingId, new URL(request.url).searchParams);
   } catch (error) {
     return handlePaymentApiError(error, { operation: 'fetch payments' });
   }
@@ -54,7 +54,7 @@ export async function POST(
     const denied = await validatePlannerAccess(user.planner_id, weddingId);
     if (denied) return denied;
     const body = await request.json();
-    return recordPaymentHandler(weddingId, body, user.id);
+    return await recordPaymentHandler(weddingId, body, user.id);
   } catch (error) {
     return handlePaymentApiError(error, { operation: 'record payment' });
   }

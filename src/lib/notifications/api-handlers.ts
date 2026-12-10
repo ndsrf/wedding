@@ -99,6 +99,8 @@ const listNotificationsQuerySchema = z.object({
       'MESSAGE_FAILED',
       'MESSAGE_RECEIVED',
       'AI_REPLY_SENT',
+      'GIFT_UPDATED',
+      'GIFT_DELETED',
     ])
     .optional(),
   channel: z.enum(['WHATSAPP', 'EMAIL', 'SMS']).optional(),
@@ -128,6 +130,8 @@ const exportNotificationsSchema = z.object({
           'GUEST_ADDED',
           'PAYMENT_RECEIVED',
           'REMINDER_SENT',
+          'GIFT_UPDATED',
+          'GIFT_DELETED',
         ])
         .optional(),
       channel: z.enum(['WHATSAPP', 'EMAIL', 'SMS']).optional(),

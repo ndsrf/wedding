@@ -66,6 +66,7 @@ describe('Excel Export', () => {
           id: 'gift1',
           family_id: 'family1',
           amount: 100.0,
+          payment_method: 'BIZUM',
           status: 'CONFIRMED',
           created_at: new Date(),
         },
@@ -191,8 +192,11 @@ describe('Excel Export', () => {
       expect(headers[48]).toBe('Member 1 Accessibility');
       expect(headers[49]).toBe('Member 1 Added By Guest');
 
-      // Total: 8 + 30 + 8 + 40 = 86 columns
-      expect(headers.length).toBe(86);
+      // Appended last so that the positions the import reads do not move
+      expect(headers[86]).toBe('Payment Method');
+
+      // Total: 8 + 30 + 8 + 40 + 1 = 87 columns
+      expect(headers.length).toBe(87);
     });
 
     it('should correctly calculate RSVP status - Attending', async () => {
@@ -246,6 +250,38 @@ describe('Excel Export', () => {
       const smithRow = data.find((row) => row[0] === 'Smith Family');
 
       expect(smithRow![invitedByIndex]).toBe('Admin User');
+    });
+
+    it('should export the payment method of the gift', async () => {
+      (prisma.family.findMany as jest.Mock).mockResolvedValue(mockFamilyData);
+      (prisma.weddingAdmin.findMany as jest.Mock).mockResolvedValue(mockAdmins);
+
+      const result = await exportGuestData('wedding1');
+
+      const workbook = XLSX.read(result.buffer, { type: 'buffer' });
+      const worksheet = workbook.Sheets['Guest List'];
+      const data = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as (string | number)[][];
+      const methodIndex = (data[0] as string[]).indexOf('Payment Method');
+
+      expect(data.find((row) => row[0] === 'Smith Family')![methodIndex]).toBe('Bizum');
+    });
+
+    it('should add up all the gifts of a family and list their methods', async () => {
+      const [smith, ...others] = mockFamilyData;
+      (prisma.family.findMany as jest.Mock).mockResolvedValue([
+        { ...smith, gifts: [...smith.gifts, { ...smith.gifts[0], id: 'gift2', amount: 50.5, payment_method: 'CASH' }] },
+        ...others,
+      ]);
+      (prisma.weddingAdmin.findMany as jest.Mock).mockResolvedValue(mockAdmins);
+
+      const result = await exportGuestData('wedding1');
+
+      const workbook = XLSX.read(result.buffer, { type: 'buffer' });
+      const data = XLSX.utils.sheet_to_json(workbook.Sheets['Guest List'], { header: 1 }) as string[][];
+      const row = data.find((r) => r[0] === 'Smith Family')!;
+
+      expect(row[data[0].indexOf('Payment Amount')]).toBe('150.5');
+      expect(row[data[0].indexOf('Payment Method')]).toBe('Bizum, Cash');
     });
 
     it('should handle families with no gifts', async () => {

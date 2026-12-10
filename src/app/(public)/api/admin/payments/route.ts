@@ -16,6 +16,7 @@ import {
   listPaymentsHandler,
   recordPaymentHandler,
   handlePaymentApiError,
+  rejectIfWeddingDisabled,
 } from '@/lib/payments/api-handlers';
 
 const missingWeddingId = (): NextResponse => {
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await requireRole('wedding_admin');
     if (!user.wedding_id) return missingWeddingId();
-    return listPaymentsHandler(user.wedding_id, new URL(request.url).searchParams);
+    return await listPaymentsHandler(user.wedding_id, new URL(request.url).searchParams);
   } catch (error) {
     return handlePaymentApiError(error, { operation: 'fetch payments' });
   }
@@ -40,8 +41,10 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requireRole('wedding_admin');
     if (!user.wedding_id) return missingWeddingId();
+    const readOnly = await rejectIfWeddingDisabled(user.wedding_id);
+    if (readOnly) return readOnly;
     const body = await request.json();
-    return recordPaymentHandler(user.wedding_id, body, user.id);
+    return await recordPaymentHandler(user.wedding_id, body, user.id);
   } catch (error) {
     return handlePaymentApiError(error, { operation: 'record payment' });
   }
