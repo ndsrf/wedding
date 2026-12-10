@@ -6,7 +6,7 @@ author: "Équipe Éditoriale Nupci"
 date: "2026-12-10"
 category: "Conseils d'organisation"
 image: "/images/news/camino.jpeg"
-readTime: "3 min de lecture"
+readTime: "4 min de lecture"
 locale: "fr"
 ---
 
@@ -55,10 +55,21 @@ Si le budget le permet, nous choisirions le chemin de fleurs : il est plus cher,
 ## Comment choisir
 
 - **Mesurez la table.** Si elle est peu profonde, préférez des centres de table ou un chemin très étroit.
-- **Pensez au devant.** Si les pieds et les chaises se voient, un chemin retombant sur les côtés les encadre. Pour un rendu léger, choisissez des centres de table.
+- **Pensez au devant.** Si les pieds et les chaises se voient, et que personne n'est assis aux extrémités, un chemin retombant sur les côtés les encadre. Pour un rendu léger, choisissez des centres de table.
 - **Surveillez la hauteur.** Asseyez-vous et vérifiez que vos visages sont visibles. Environ 30 cm constituent souvent une bonne limite.
 - **Tenez compte de la saison.** En été en extérieur, la chaleur éprouve les fleurs sans eau. En hiver, branches de sapin, baies et pommes de pin donnent du volume et tiennent bien.
 - **Attention aux bougies.** Éloignez-les du feuillage et utilisez des photophores, surtout dehors ou avec des branches sèches.
+
+## Si des convives sont assis aux extrémités
+
+Quand quelqu'un s'assoit en bout de table, le chemin ne peut pas retomber sur les côtés : il gênerait ses genoux, sa chaise et son assiette. Dans ce cas :
+
+- **Raccourcissez-le.** Arrêtez-le avant chaque extrémité, en laissant la place d'un couvert complet, soit environ 40 à 50 cm.
+- **Affinez les bouts.** Mettez moins de fleurs et de feuillage vers les extrémités pour que la fin ne paraisse pas coupée.
+- **Gardez-le bas et étroit.** Les convives en bout de table voient ainsi toute la longueur et participent à la conversation.
+- **Reportez la retombée devant, si vous souhaitez la conserver.** Elle peut pendre au milieu de la façade, à condition que personne ne soit assis là.
+
+Si des convives se font face sur les deux longueurs, renoncez aux retombées devant et aux fleurs hautes.
 
 ## Une solution intermédiaire
 

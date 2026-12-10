@@ -6,7 +6,7 @@ author: "Nupci Redaktionsteam"
 date: "2026-12-10"
 category: "Planungstipps"
 image: "/images/news/camino.jpeg"
-readTime: "3 Min. Lesezeit"
+readTime: "4 Min. Lesezeit"
 locale: "de"
 ---
 
@@ -55,10 +55,21 @@ Wenn es das Budget zulässt, empfehlen wir den Läufer: Er ist teurer, sieht abe
 ## So entscheiden Sie
 
 - **Tisch ausmessen.** Bei geringer Tiefe lieber Gestecke oder ein sehr schmaler Läufer.
-- **An die Vorderseite denken.** Sind Tischbeine und Stühle sichtbar, rahmt ein seitlich herabfallender Läufer sie ein. Wer es leicht mag, wählt Gestecke.
+- **An die Vorderseite denken.** Sind Tischbeine und Stühle sichtbar, und sitzt niemand an den Kopfenden, rahmt ein seitlich herabfallender Läufer sie ein. Wer es leicht mag, wählt Gestecke.
 - **Auf die Höhe achten.** Setzen Sie sich an den Tisch und prüfen Sie, ob Ihre Gesichter zu sehen sind. Etwa 30 cm sind meist eine gute Grenze.
 - **Jahreszeit bedenken.** Im Sommer setzt die Hitze draußen Blumen ohne Wasser zu. Im Winter geben Tannenzweige, Beeren und Zapfen Fülle und halten gut.
 - **Vorsicht mit Kerzen.** Halten Sie Abstand zum Grün und verwenden Sie Windlichter, vor allem draußen oder bei trockenen Zweigen.
+
+## Wenn Gäste an den Kopfenden sitzen
+
+Sitzt jemand an den Kopfenden, darf der Läufer nicht seitlich herabfallen: Er wäre Knien, Stuhl und Teller im Weg. Dann gilt:
+
+- **Kürzen.** Lassen Sie ihn vor jedem Kopfende enden, mit Platz für ein vollständiges Gedeck, etwa 40 bis 50 cm.
+- **Auslaufen lassen.** Zu den Enden hin weniger Blüten und Grün verwenden, damit er nicht abgeschnitten wirkt.
+- **Flach und schmal halten.** So sehen die Gäste an den Enden den Tisch entlang und können mitreden.
+- **Den Fall nach vorne verlegen, wenn Sie ihn behalten möchten.** Er kann in der Mitte der Vorderseite hängen, sofern dort niemand sitzt.
+
+Sitzen sich Gäste an beiden Längsseiten gegenüber, verzichten Sie auf Girlanden an der Front und auf hohe Blumen.
 
 ## Ein Mittelweg
 

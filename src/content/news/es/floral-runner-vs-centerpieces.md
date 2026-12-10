@@ -6,7 +6,7 @@ author: "Equipo Editorial Nupci"
 date: "2026-12-10"
 category: "Consejos de Planificación"
 image: "/images/news/camino.jpeg"
-readTime: "3 min de lectura"
+readTime: "4 min de lectura"
 locale: "es"
 ---
 
@@ -55,10 +55,21 @@ Si el presupuesto lo permite, nos quedamos con el camino: es más caro, pero que
 ## Cómo decidir
 
 - **Medid la mesa.** Con poco fondo, mejor centros o un camino muy estrecho.
-- **Pensad en el frontal.** Si se ven las patas y las sillas, un camino que caiga por los lados las enmarca. Si preferís una mesa ligera, elegid centros.
+- **Pensad en el frontal.** Si se ven las patas y las sillas, y nadie se sienta en los extremos, un camino que caiga por los lados las enmarca. Si preferís una mesa ligera, elegid centros.
 - **Cuidad la altura.** Sentaos a la mesa y comprobad que se os ve la cara. Unos 30 cm suele ser un buen límite.
 - **Mirad la temporada.** En verano al aire libre, el calor castiga las flores sin agua. En invierno, ramas de abeto, bayas y piñas dan volumen y aguantan bien.
 - **Vigilad las velas.** Separadlas del follaje y usad fanales, especialmente en exterior o con verde seco.
+
+## Si hay invitados en los extremos
+
+Cuando alguien se sienta en las cabeceras, el camino no puede caer por los lados: chocaría con sus rodillas, su silla y su plato. En ese caso:
+
+- **Acortadlo.** Que termine antes de cada cabecera, dejando sitio para el cubierto completo, unos 40 o 50 cm.
+- **Rematad en punta.** Reducid flor y verde hacia los extremos para que el final no parezca cortado.
+- **Mantenedlo bajo y estrecho.** Así quien está en la cabecera ve a lo largo de la mesa y puede conversar.
+- **Llevad la caída al frente, si queréis conservarla.** Puede colgar por el centro del frontal, siempre que ahí no haya nadie sentado.
+
+Si hay comensales a ambos lados largos, uno frente a otro, descartad las caídas frontales y las flores altas.
 
 ## Una solución intermedia
 

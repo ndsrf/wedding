@@ -6,7 +6,7 @@ author: "Nupci Editorial Team"
 date: "2026-12-10"
 category: "Planning Tips"
 image: "/images/news/camino.jpeg"
-readTime: "3 min read"
+readTime: "4 min read"
 locale: "en"
 ---
 
@@ -55,10 +55,21 @@ If your budget allows, we would go for the runner: it costs more, but it looks m
 ## How to decide
 
 - **Measure the table.** If it is shallow, go for centerpieces or a very narrow runner.
-- **Think about the front.** If legs and chairs are visible, a runner that drapes over the ends frames them. If you prefer a light look, choose centerpieces.
+- **Think about the front.** If legs and chairs are visible, and nobody sits at the ends, a runner that drapes over them frames the table. If you prefer a light look, choose centerpieces.
 - **Watch the height.** Sit at the table and check your faces are visible. About 30 cm (12 in) is usually a good limit.
 - **Consider the season.** Outdoors in summer, heat is hard on flowers without water. In winter, fir branches, berries and pine cones add volume and last well.
 - **Mind the candles.** Keep them away from foliage and use hurricane holders, especially outdoors or with dry greenery.
+
+## If guests sit at the ends
+
+When someone sits at either end of the table, the runner cannot spill over the sides: it would get in the way of their knees, chair and plate. In that case:
+
+- **Shorten it.** Stop before each end, leaving room for a full place setting, about 40 to 50 cm (16 to 20 in).
+- **Taper it.** Use less flower and foliage towards the ends so it does not look cut off.
+- **Keep it low and narrow.** Guests at the ends can then see along the table and join the conversation.
+- **Move the drape to the front, if you want to keep it.** It can hang from the middle of the front edge, as long as nobody sits there.
+
+If guests face each other along both long sides, skip front drapes and tall flowers.
 
 ## A middle ground
 

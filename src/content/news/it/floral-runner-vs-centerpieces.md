@@ -6,7 +6,7 @@ author: "Redazione Nupci"
 date: "2026-12-10"
 category: "Consigli di Pianificazione"
 image: "/images/news/camino.jpeg"
-readTime: "3 min di lettura"
+readTime: "4 min di lettura"
 locale: "it"
 ---
 
@@ -55,10 +55,21 @@ Se il budget lo consente, noi sceglieremmo il runner: costa di più, ma è più 
 ## Come decidere
 
 - **Misurate il tavolo.** Se è poco profondo, meglio i centrotavola o un runner molto stretto.
-- **Pensate al fronte.** Se si vedono gambe e sedie, un runner che ricade ai lati le incornicia. Per un effetto leggero, scegliete i centrotavola.
+- **Pensate al fronte.** Se si vedono gambe e sedie, e nessuno siede a capotavola, un runner che ricade ai lati le incornicia. Per un effetto leggero, scegliete i centrotavola.
 - **Curate l'altezza.** Sedetevi al tavolo e controllate che i vostri volti si vedano. Circa 30 cm sono di solito un buon limite.
 - **Considerate la stagione.** D'estate all'aperto il caldo mette a dura prova i fiori senza acqua. D'inverno rami di abete, bacche e pigne danno volume e durano bene.
 - **Attenzione alle candele.** Tenetele lontane dal fogliame e usate portacandele in vetro, soprattutto all'esterno o con verde secco.
+
+## Se ci sono invitati ai capotavola
+
+Quando qualcuno siede a capotavola, il runner non può ricadere ai lati: intralcerebbe ginocchia, sedia e piatto. In questo caso:
+
+- **Accorciatelo.** Fatelo terminare prima di ogni estremità, lasciando spazio per un coperto completo, circa 40 o 50 cm.
+- **Sfumate le punte.** Usate meno fiori e verde verso le estremità, così il finale non sembra tagliato.
+- **Tenetelo basso e stretto.** Chi è a capotavola potrà guardare lungo il tavolo e conversare.
+- **Spostate la caduta sul davanti, se volete mantenerla.** Può scendere al centro del fronte, purché lì non sieda nessuno.
+
+Se gli invitati siedono uno di fronte all'altro sui due lati lunghi, evitate cadute frontali e fiori alti.
 
 ## Una via di mezzo
 
