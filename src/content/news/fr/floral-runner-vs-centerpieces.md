@@ -46,6 +46,12 @@ Plusieurs compositions indépendantes, souvent en nombre impair, associées à d
 - Trop hauts, ils cachent les visages et gâchent les photos.
 - Le devant de la table paraît plus nu.
 
+## Combien coûte chaque option ?
+
+À titre indicatif, pour la table des mariés, un chemin de fleurs peut revenir à environ **600 €**, contre environ **400 €** pour des centres de table. Le prix final dépend des fleurs, de la saison, de la taille de la table et du fleuriste.
+
+Si le budget le permet, nous choisirions le chemin de fleurs : il est plus cher, mais c'est plus joli.
+
 ## Comment choisir
 
 - **Mesurez la table.** Si elle est peu profonde, préférez des centres de table ou un chemin très étroit.

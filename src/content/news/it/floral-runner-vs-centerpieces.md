@@ -46,6 +46,12 @@ Diverse composizioni indipendenti, spesso in numero dispari, abbinate a candele.
 - Se sono alti, coprono i volti e rovinano le foto.
 - Il fronte del tavolo resta più spoglio.
 
+## Quanto costa ciascuna opzione?
+
+A titolo indicativo, per il tavolo degli sposi un runner floreale può costare circa **600 €**, contro circa **400 €** dei centrotavola. Il prezzo finale dipende dai fiori, dalla stagione, dalle dimensioni del tavolo e dal fiorista.
+
+Se il budget lo consente, noi sceglieremmo il runner: costa di più, ma è più bello.
+
 ## Come decidere
 
 - **Misurate il tavolo.** Se è poco profondo, meglio i centrotavola o un runner molto stretto.

@@ -46,6 +46,12 @@ Several independent arrangements, usually an odd number, combined with candles.
 - Tall ones hide faces and spoil photos.
 - The front of the table looks barer.
 
+## What does each option cost?
+
+As a guide for the head table, a floral runner can come to about **€600**, compared with about **€400** for centerpieces. The final price depends on the flowers, the season, the table size and the florist.
+
+If your budget allows, we would go for the runner: it costs more, but it looks more beautiful.
+
 ## How to decide
 
 - **Measure the table.** If it is shallow, go for centerpieces or a very narrow runner.

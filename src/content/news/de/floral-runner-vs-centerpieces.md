@@ -46,6 +46,12 @@ Mehrere einzelne Arrangements, meist in ungerader Zahl, kombiniert mit Kerzen.
 - Hohe Gestecke verdecken Gesichter und stören auf Fotos.
 - Die Vorderseite des Tisches bleibt kahler.
 
+## Was kostet welche Variante?
+
+Als Richtwert für den Brauttisch kann ein Blumenläufer rund **600 €** kosten, Gestecke dagegen rund **400 €**. Der Endpreis hängt von Blumen, Jahreszeit, Tischgröße und Floristik ab.
+
+Wenn es das Budget zulässt, empfehlen wir den Läufer: Er ist teurer, sieht aber schöner aus.
+
 ## So entscheiden Sie
 
 - **Tisch ausmessen.** Bei geringer Tiefe lieber Gestecke oder ein sehr schmaler Läufer.

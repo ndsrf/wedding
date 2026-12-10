@@ -46,6 +46,12 @@ Son varios arreglos independientes, normalmente un número impar, combinados con
 - Si son altos, tapan caras y estropean fotos.
 - El frontal de la mesa queda más desnudo.
 
+## ¿Cuánto cuesta cada opción?
+
+Como orientación para la mesa presidencial, un camino floral puede salir por unos **600 €**, frente a unos **400 €** de los centros de mesa. El precio final depende de las flores, la temporada, el tamaño de la mesa y la floristería.
+
+Si el presupuesto lo permite, nos quedamos con el camino: es más caro, pero queda más bonito.
+
 ## Cómo decidir
 
 - **Medid la mesa.** Con poco fondo, mejor centros o un camino muy estrecho.
