@@ -2245,7 +2245,9 @@
         "messageRead": "Mensaje Leído",
         "messageFailed": "Mensaje Fallido",
         "messageReceived": "Mensaje Recibido",
-        "aiReplySent": "Respuesta IA Enviada"
+        "aiReplySent": "Respuesta IA Enviada",
+        "giftUpdated": "Regalo editado",
+        "giftDeleted": "Regalo eliminado"
       },
       "eventTypes": {
         "LINK_OPENED": "Enlace Abierto",
@@ -2263,7 +2265,9 @@
         "MESSAGE_READ": "Mensaje Leído",
         "MESSAGE_FAILED": "Mensaje Fallido",
         "MESSAGE_RECEIVED": "Mensaje Recibido",
-        "AI_REPLY_SENT": "Respuesta IA Enviada"
+        "AI_REPLY_SENT": "Respuesta IA Enviada",
+        "GIFT_UPDATED": "Regalo editado",
+        "GIFT_DELETED": "Regalo eliminado"
       }
     },
     "saveTheDate": {
@@ -2343,6 +2347,52 @@
         "plannedIncome": "Ingresos Planificados",
         "difference": "Diferencia (Planificado - Real)",
         "saving": "Guardando..."
+      },
+      "tracking": "Seguimiento de Regalos",
+      "showFamilies": "Mostrar familias",
+      "filterFamiliesDesc": "Filtra qué familias aparecen en el desplegable",
+      "filterFamilies": {
+        "all": "Todas las familias",
+        "attending": "Solo las que vienen",
+        "notAttending": "Solo las que no vienen"
+      },
+      "stats": {
+        "totalPayments": "Total de regalos"
+      },
+      "editTitle": "Editar Regalo",
+      "saving": "Guardando...",
+      "deleteConfirm": "¿Eliminar el regalo de {amount} de {family}? Esta acción no se puede deshacer.",
+      "summary": {
+        "total": "Total registrado",
+        "progressTitle": "Quién ha hecho regalo (de los que vienen)",
+        "families": "Familias",
+        "guests": "Invitados",
+        "givenOf": "{given, plural, one {# de {total} ha hecho regalo} other {# de {total} han hecho regalo}}",
+        "missing": "{count, plural, one {Falta #} other {Faltan #}}",
+        "averagesTitle": "Medias y totales",
+        "group": "Grupo",
+        "perFamily": "Media por familia",
+        "perGuest": "Media por invitado",
+        "attending": "Vienen",
+        "declined": "No vienen",
+        "unconfirmed": "Sin confirmar",
+        "averagesNote": "Las medias solo cuentan las familias que han hecho regalo. En las que vienen, solo se cuentan los invitados que asisten.",
+        "splitByMethod": "Separar por tipo de ingreso",
+        "givingFamilies": "Familias con regalo",
+        "pendingIncluded": "Incluye {amount} pendiente de recibir"
+      },
+      "method": "Tipo de ingreso",
+      "methods": {
+        "CASH": "Efectivo",
+        "BANK_TRANSFER": "Transferencia bancaria",
+        "BIZUM": "Bizum",
+        "REVOLUT": "Revolut",
+        "PAYPAL": "PayPal"
+      },
+      "referencePlaceholder": "p. ej. REF-12345",
+      "errors": {
+        "TRANSACTION_DATE_FUTURE": "La fecha de transacción no puede ser futura",
+        "TRANSACTION_DATE_TOO_OLD": "La fecha de transacción no puede ser de hace más de 1 año"
       }
     },
     "deleteDialog": {

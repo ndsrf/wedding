@@ -10,12 +10,14 @@ import React from 'react';
 import { useTranslations, useFormatter } from 'next-intl';
 import WeddingSpinner from '@/components/shared/WeddingSpinner';
 import type { GiftStatus } from '@/types/models';
+import type { GiftMethod } from '@/lib/payments/methods';
 
-interface PaymentItem {
+export interface PaymentItem {
   id: string;
   family_id: string;
   wedding_id: string;
   amount: number;
+  payment_method: GiftMethod;
   reference_code_used: string | null;
   auto_matched: boolean;
   status: GiftStatus;
@@ -31,6 +33,8 @@ interface PaymentItem {
 interface PaymentListProps {
   payments: PaymentItem[];
   onUpdateStatus?: (paymentId: string, status: GiftStatus) => void;
+  onEdit?: (payment: PaymentItem) => void;
+  onDelete?: (payment: PaymentItem) => void;
   loading?: boolean;
 }
 
@@ -43,7 +47,7 @@ const getStatusBadgeClass = (status: GiftStatus): string => {
   return classes[status] || 'bg-gray-100 text-gray-800';
 };
 
-export function PaymentList({ payments, onUpdateStatus, loading }: PaymentListProps) {
+export function PaymentList({ payments, onUpdateStatus, onEdit, onDelete, loading }: PaymentListProps) {
   const t = useTranslations();
   const format = useFormatter();
 
@@ -94,6 +98,9 @@ export function PaymentList({ payments, onUpdateStatus, loading }: PaymentListPr
                 {t('admin.payments.amount')}
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                {t('admin.payments.method')}
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 {t('admin.payments.transactionDate')}
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -102,7 +109,7 @@ export function PaymentList({ payments, onUpdateStatus, loading }: PaymentListPr
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 {t('admin.payments.status')}
               </th>
-              {onUpdateStatus && (
+              {(onUpdateStatus || onEdit || onDelete) && (
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('admin.guests.table.actions')}
                 </th>
@@ -126,6 +133,9 @@ export function PaymentList({ payments, onUpdateStatus, loading }: PaymentListPr
                   <span className="text-sm font-medium text-gray-900">
                     {format.number(payment.amount, { style: 'currency', currency: 'EUR' })}
                   </span>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  {t(`admin.payments.methods.${payment.payment_method}`)}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {format.dateTime(new Date(payment.transaction_date), {
@@ -155,22 +165,38 @@ export function PaymentList({ payments, onUpdateStatus, loading }: PaymentListPr
                     {t(`admin.payments.statuses.${payment.status.toLowerCase()}`)}
                   </span>
                 </td>
-                {onUpdateStatus && (
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    {payment.status === 'PENDING' && (
+                {(onUpdateStatus || onEdit || onDelete) && (
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-3">
+                    {onUpdateStatus && payment.status === 'PENDING' && (
                       <button
                         onClick={() => onUpdateStatus(payment.id, 'RECEIVED')}
-                        className="text-blue-600 hover:text-blue-900 mr-3"
+                        className="text-blue-600 hover:text-blue-900"
                       >
                         {t('admin.payments.markReceived')}
                       </button>
                     )}
-                    {payment.status === 'RECEIVED' && (
+                    {onUpdateStatus && payment.status === 'RECEIVED' && (
                       <button
                         onClick={() => onUpdateStatus(payment.id, 'CONFIRMED')}
                         className="text-green-600 hover:text-green-900"
                       >
-                         {t('common.buttons.confirm')}
+                        {t('common.buttons.confirm')}
+                      </button>
+                    )}
+                    {onEdit && (
+                      <button
+                        onClick={() => onEdit(payment)}
+                        className="text-purple-600 hover:text-purple-900"
+                      >
+                        {t('common.buttons.edit')}
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        onClick={() => onDelete(payment)}
+                        className="text-red-600 hover:text-red-900"
+                      >
+                        {t('common.buttons.delete')}
                       </button>
                     )}
                   </td>
@@ -199,15 +225,17 @@ export function PaymentList({ payments, onUpdateStatus, loading }: PaymentListPr
               </span>
             </div>
             <p className="text-sm text-gray-500">
+              {t(`admin.payments.methods.${payment.payment_method}`)}
+              {' · '}
               {format.dateTime(new Date(payment.transaction_date), {
                     year: 'numeric',
                     month: 'short',
                     day: 'numeric',
                   })}
             </p>
-            {onUpdateStatus && payment.status !== 'CONFIRMED' && (
+            {(onUpdateStatus || onEdit || onDelete) && (
               <div className="mt-3 flex space-x-3">
-                {payment.status === 'PENDING' && (
+                {onUpdateStatus && payment.status === 'PENDING' && (
                   <button
                     onClick={() => onUpdateStatus(payment.id, 'RECEIVED')}
                     className="text-sm text-blue-600 hover:text-blue-900"
@@ -215,12 +243,28 @@ export function PaymentList({ payments, onUpdateStatus, loading }: PaymentListPr
                     {t('admin.payments.markReceived')}
                   </button>
                 )}
-                {payment.status === 'RECEIVED' && (
+                {onUpdateStatus && payment.status === 'RECEIVED' && (
                   <button
                     onClick={() => onUpdateStatus(payment.id, 'CONFIRMED')}
                     className="text-sm text-green-600 hover:text-green-900"
                   >
                     {t('common.buttons.confirm')}
+                  </button>
+                )}
+                {onEdit && (
+                  <button
+                    onClick={() => onEdit(payment)}
+                    className="text-sm text-purple-600 hover:text-purple-900"
+                  >
+                    {t('common.buttons.edit')}
+                  </button>
+                )}
+                {onDelete && (
+                  <button
+                    onClick={() => onDelete(payment)}
+                    className="text-sm text-red-600 hover:text-red-900"
+                  >
+                    {t('common.buttons.delete')}
                   </button>
                 )}
               </div>

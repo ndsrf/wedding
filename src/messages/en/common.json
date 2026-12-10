@@ -2248,7 +2248,9 @@
         "messageRead": "Message Read",
         "messageFailed": "Message Failed",
         "messageReceived": "Message Received",
-        "aiReplySent": "AI Reply Sent"
+        "aiReplySent": "AI Reply Sent",
+        "giftUpdated": "Gift Edited",
+        "giftDeleted": "Gift Deleted"
       },
       "eventTypes": {
         "LINK_OPENED": "Link Opened",
@@ -2266,7 +2268,9 @@
         "MESSAGE_READ": "Message Read",
         "MESSAGE_FAILED": "Message Failed",
         "MESSAGE_RECEIVED": "Message Received",
-        "AI_REPLY_SENT": "AI Reply Sent"
+        "AI_REPLY_SENT": "AI Reply Sent",
+        "GIFT_UPDATED": "Gift Edited",
+        "GIFT_DELETED": "Gift Deleted"
       }
     },
     "saveTheDate": {
@@ -2357,6 +2361,41 @@
         "plannedIncome": "Planned Income",
         "difference": "Difference (Planned - Real)",
         "saving": "Saving..."
+      },
+      "editTitle": "Edit Gift",
+      "saving": "Saving...",
+      "deleteConfirm": "Delete the gift of {amount} from {family}? This cannot be undone.",
+      "summary": {
+        "total": "Total recorded",
+        "progressTitle": "Who has given (attending)",
+        "families": "Families",
+        "guests": "Guests",
+        "givenOf": "{given, plural, one {# of {total} has given} other {# of {total} have given}}",
+        "missing": "{count} still to give",
+        "averagesTitle": "Averages and totals",
+        "group": "Group",
+        "perFamily": "Average per family",
+        "perGuest": "Average per guest",
+        "attending": "Attending",
+        "declined": "Not attending",
+        "unconfirmed": "Not yet confirmed",
+        "averagesNote": "Averages only count families that have given a gift. For attending families, only the guests who are coming are counted.",
+        "splitByMethod": "Split by payment method",
+        "givingFamilies": "Families giving",
+        "pendingIncluded": "Includes {amount} still pending"
+      },
+      "method": "Payment method",
+      "methods": {
+        "CASH": "Cash",
+        "BANK_TRANSFER": "Bank transfer",
+        "BIZUM": "Bizum",
+        "REVOLUT": "Revolut",
+        "PAYPAL": "PayPal"
+      },
+      "referencePlaceholder": "e.g. REF-12345",
+      "errors": {
+        "TRANSACTION_DATE_FUTURE": "The transaction date cannot be in the future",
+        "TRANSACTION_DATE_TOO_OLD": "The transaction date cannot be more than 1 year in the past"
       }
     },
     "deleteDialog": {

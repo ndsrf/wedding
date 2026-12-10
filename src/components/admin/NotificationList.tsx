@@ -63,6 +63,8 @@ const getEventTypeIcon = (type: EventType): React.ReactNode => {
         </svg>
       );
     case 'PAYMENT_RECEIVED':
+    case 'GIFT_UPDATED':
+    case 'GIFT_DELETED':
       return (
         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -137,6 +139,10 @@ const getEventTypeColor = (type: EventType): string => {
       return 'text-violet-600 bg-violet-100';
     case 'AI_REPLY_SENT':
       return 'text-sky-600 bg-sky-100';
+    case 'GIFT_UPDATED':
+      return 'text-purple-600 bg-purple-100';
+    case 'GIFT_DELETED':
+      return 'text-red-600 bg-red-100';
     default:
       return 'text-gray-600 bg-gray-100';
   }
@@ -195,6 +201,8 @@ export function NotificationList({
       MESSAGE_FAILED: 'messageFailed',
       MESSAGE_RECEIVED: 'messageReceived',
       AI_REPLY_SENT: 'aiReplySent',
+      GIFT_UPDATED: 'giftUpdated',
+      GIFT_DELETED: 'giftDeleted',
     };
 
     const key = keyMap[type] || 'linkOpened';

@@ -407,6 +407,8 @@ export interface Gift {
   family_id: string;
   wedding_id: string;
   amount: number; // Decimal(10, 2) in DB
+  // OTHER belongs to the shared enum but is never stored for gifts
+  payment_method: import('@/lib/payments/methods').GiftMethod | 'OTHER';
   reference_code_used: string | null;
   auto_matched: boolean;
   status: GiftStatus;

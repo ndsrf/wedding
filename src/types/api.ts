@@ -30,6 +30,7 @@ import type {
   Table,
 } from './models';
 import type { ThemeConfig } from './theme';
+import type { GiftMethod } from '@/lib/payments/methods';
 
 // ============================================================================
 // GENERIC API RESPONSE WRAPPER
@@ -541,6 +542,31 @@ export interface ListPaymentsQuery {
   family_id?: string;
 }
 
+export interface GiftGroupStats {
+  families: number;
+  guests: number;
+  givingFamilies: number;
+  givingGuests: number;
+  totalAmount: number;
+  averagePerFamily: number;
+  averagePerGuest: number;
+}
+
+export interface GiftBreakdown {
+  totalAmount: number;
+  attending: GiftGroupStats;
+  declined: GiftGroupStats;
+  unconfirmed: GiftGroupStats;
+}
+
+/** Wedding-wide gift statistics, independent of list filters and pagination */
+export interface GiftSummary extends GiftBreakdown {
+  /** Part of totalAmount whose gifts are still PENDING */
+  pendingAmount: number;
+  /** Same statistics restricted to each payment method that has gifts */
+  byMethod: (GiftBreakdown & { method: GiftMethod })[];
+}
+
 export type ListPaymentsResponse = APIResponse<
   PaginatedResponse<GiftWithFamily> & {
     stats: {
@@ -548,8 +574,8 @@ export type ListPaymentsResponse = APIResponse<
       pending: number;
       received: number;
       confirmed: number;
-      totalAmount: number;
     };
+    summary: GiftSummary;
   }
 >;
 
@@ -558,6 +584,7 @@ export interface RecordPaymentRequest {
   family_id: string;
   amount: number;
   transaction_date: string; // ISO date string
+  payment_method?: GiftMethod;
   reference_code_used?: string;
 }
 
@@ -566,8 +593,11 @@ export type RecordPaymentResponse = APIResponse<Gift>;
 // PATCH /api/admin/payments/:id
 export interface UpdatePaymentRequest {
   status?: GiftStatus;
+  family_id?: string;
   amount?: number;
   transaction_date?: string;
+  payment_method?: GiftMethod;
+  reference_code_used?: string | null;
 }
 
 export type UpdatePaymentResponse = APIResponse<Gift>;
@@ -1008,6 +1038,8 @@ export const API_ERROR_CODES = {
 
   // Validation errors
   VALIDATION_ERROR: 'VALIDATION_ERROR',
+  TRANSACTION_DATE_FUTURE: 'TRANSACTION_DATE_FUTURE',
+  TRANSACTION_DATE_TOO_OLD: 'TRANSACTION_DATE_TOO_OLD',
   MISSING_REQUIRED_FIELD: 'MISSING_REQUIRED_FIELD',
   INVALID_FORMAT: 'INVALID_FORMAT',
 

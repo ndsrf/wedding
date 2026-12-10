@@ -1,38 +1,47 @@
 /**
  * Payment Form Component
  *
- * Form for manually recording a payment
+ * Form for manually recording a payment, or editing an existing one
  */
 
 'use client';
 
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { GIFT_METHODS, DEFAULT_GIFT_METHOD, type GiftMethod } from '@/lib/payments/methods';
 
 interface Family {
   id: string;
   name: string;
 }
 
+export interface PaymentFormValues {
+  family_id: string;
+  amount: number;
+  transaction_date: string; // ISO date string
+  payment_method: GiftMethod;
+  reference_code_used: string | null;
+}
+
 interface PaymentFormProps {
   families: Family[];
-  onSubmit: (data: {
-    family_id: string;
-    amount: number;
-    transaction_date: string;
-    reference_code_used?: string;
-  }) => Promise<void>;
+  /** When set, the form edits this payment instead of recording a new one */
+  initialValues?: PaymentFormValues;
+  onSubmit: (data: PaymentFormValues) => Promise<void>;
   onCancel: () => void;
 }
 
-export function PaymentForm({ families, onSubmit, onCancel }: PaymentFormProps) {
+export function PaymentForm({ families, initialValues, onSubmit, onCancel }: PaymentFormProps) {
   const t = useTranslations();
-  const [familyId, setFamilyId] = useState('');
-  const [amount, setAmount] = useState('');
+  const [familyId, setFamilyId] = useState(initialValues?.family_id ?? '');
+  const [amount, setAmount] = useState(initialValues ? String(initialValues.amount) : '');
   const [transactionDate, setTransactionDate] = useState(
-    new Date().toISOString().split('T')[0]
+    (initialValues?.transaction_date ?? new Date().toISOString()).split('T')[0]
   );
-  const [referenceCode, setReferenceCode] = useState('');
+  const [method, setMethod] = useState<GiftMethod>(
+    initialValues?.payment_method ?? DEFAULT_GIFT_METHOD
+  );
+  const [referenceCode, setReferenceCode] = useState(initialValues?.reference_code_used ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +66,8 @@ export function PaymentForm({ families, onSubmit, onCancel }: PaymentFormProps) 
         family_id: familyId,
         amount: amountNum,
         transaction_date: new Date(transactionDate).toISOString(),
-        reference_code_used: referenceCode || undefined,
+        payment_method: method,
+        reference_code_used: referenceCode || null,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : t('common.errors.generic'));
@@ -68,7 +78,7 @@ export function PaymentForm({ families, onSubmit, onCancel }: PaymentFormProps) 
 
   return (
     <div className="bg-white shadow rounded-lg p-6">
-      <h3 className="text-lg font-medium text-gray-900 mb-4">{t('admin.payments.recordTitle')}</h3>
+      <h3 className="text-lg font-medium text-gray-900 mb-4">{t(initialValues ? 'admin.payments.editTitle' : 'admin.payments.recordTitle')}</h3>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Family Selection */}
@@ -113,6 +123,25 @@ export function PaymentForm({ families, onSubmit, onCancel }: PaymentFormProps) 
           </div>
         </div>
 
+        {/* Payment Method */}
+        <div>
+          <label htmlFor="payment_method" className="block text-sm font-medium text-gray-700 mb-1">
+            {t('admin.payments.method')} *
+          </label>
+          <select
+            id="payment_method"
+            value={method}
+            onChange={(e) => setMethod(e.target.value as GiftMethod)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 sm:text-sm bg-white text-gray-900"
+          >
+            {GIFT_METHODS.map((value) => (
+              <option key={value} value={value}>
+                {t(`admin.payments.methods.${value}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+
         {/* Transaction Date */}
         <div>
           <label
@@ -145,7 +174,7 @@ export function PaymentForm({ families, onSubmit, onCancel }: PaymentFormProps) 
             id="reference_code"
             value={referenceCode}
             onChange={(e) => setReferenceCode(e.target.value)}
-            placeholder="e.g., REF-12345"
+            placeholder={t('admin.payments.referencePlaceholder')}
             className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 sm:text-sm bg-white text-gray-900"
           />
         </div>
@@ -172,7 +201,9 @@ export function PaymentForm({ families, onSubmit, onCancel }: PaymentFormProps) 
             disabled={submitting}
             className="px-4 py-2 text-sm font-medium text-white bg-purple-600 border border-transparent rounded-md hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {submitting ? t('admin.payments.recording') : t('admin.payments.record')}
+            {initialValues
+              ? t(submitting ? 'admin.payments.saving' : 'common.buttons.save')
+              : t(submitting ? 'admin.payments.recording' : 'admin.payments.record')}
           </button>
         </div>
       </form>

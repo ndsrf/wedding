@@ -19,6 +19,7 @@
  *  - Gifts: gift income per wedding
  */
 
+import { GIFT_METHOD_EXPORT_LABELS, type GiftMethod } from '@/lib/payments/methods';
 import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/db/prisma';
 import type { ExportFormat } from '@/lib/excel/export';
@@ -513,6 +514,7 @@ export interface GiftData {
   weddingDate: string;
   familyName: string;
   amount: string;
+  paymentMethod: string;
   status: string;
   transactionDate: string;
   autoMatched: string;
@@ -733,6 +735,7 @@ export async function fetchGifts(planner_id: string): Promise<GiftData[]> {
           gifts: {
             select: {
               amount: true,
+              payment_method: true,
               status: true,
               transaction_date: true,
               auto_matched: true,
@@ -754,6 +757,7 @@ export async function fetchGifts(planner_id: string): Promise<GiftData[]> {
           weddingDate,
           familyName: family.name,
           amount: Number(gift.amount).toFixed(2),
+          paymentMethod: GIFT_METHOD_EXPORT_LABELS[gift.payment_method as GiftMethod],
           status: gift.status,
           transactionDate: gift.transaction_date.toISOString().split('T')[0],
           autoMatched: gift.auto_matched ? 'Yes' : 'No',
@@ -858,10 +862,10 @@ export async function exportGifts(
 ) {
   const data = await fetchGifts(planner_id);
   const rows: (string | number)[][] = [
-    ['Couple Names', 'Wedding Date', 'Family', 'Amount', 'Status', 'Transaction Date', 'Auto-Matched'],
+    ['Couple Names', 'Wedding Date', 'Family', 'Amount', 'Payment Method', 'Status', 'Transaction Date', 'Auto-Matched'],
   ];
   data.forEach((d) =>
-    rows.push([d.coupleNames, d.weddingDate, d.familyName, d.amount, d.status, d.transactionDate, d.autoMatched]),
+    rows.push([d.coupleNames, d.weddingDate, d.familyName, d.amount, d.paymentMethod, d.status, d.transactionDate, d.autoMatched]),
   );
   return generateExcelFile(rows, 'Gifts', 'gifts', format);
 }

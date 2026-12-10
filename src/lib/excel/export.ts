@@ -9,6 +9,7 @@ import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/db/prisma';
 import { MEMBER_ORDER, sortByName } from '@/lib/guests/ordering';
 import type { Language, Channel } from '@prisma/client';
+import { GIFT_METHOD_EXPORT_LABELS, type GiftMethod } from '@/lib/payments/methods';
 
 // ============================================================================
 // TYPE DEFINITIONS
@@ -45,6 +46,7 @@ interface FamilyExportData {
   totalMembers: number;
   paymentStatus: string;
   paymentAmount: string;
+  paymentMethod: string;
   members: Array<{
     name: string;
     type: string;
@@ -77,7 +79,6 @@ async function fetchGuestData(wedding_id: string): Promise<FamilyExportData[]> {
           orderBy: {
             created_at: 'desc',
           },
-          take: 1,
         },
       },
     }),
@@ -107,7 +108,14 @@ async function fetchGuestData(wedding_id: string): Promise<FamilyExportData[]> {
     // Get payment info
     const latestGift = family.gifts[0];
     const paymentStatus = latestGift ? latestGift.status : 'No Payment';
-    const paymentAmount = latestGift ? latestGift.amount.toString() : '0.00';
+    // Status is the latest gift's; amount and methods cover all of the family's gifts
+    const amountCents = family.gifts.reduce((sum, g) => sum + Math.round(Number(g.amount) * 100), 0);
+    const paymentAmount = latestGift ? String(amountCents / 100) : '0.00';
+    const paymentMethod = [
+      ...new Set(
+        family.gifts.map((g) => GIFT_METHOD_EXPORT_LABELS[g.payment_method as GiftMethod]),
+      ),
+    ].join(', ');
 
     return {
       familyName: family.name,
@@ -126,6 +134,7 @@ async function fetchGuestData(wedding_id: string): Promise<FamilyExportData[]> {
       totalMembers: family.members.length,
       paymentStatus,
       paymentAmount,
+      paymentMethod,
       members: family.members.map((member) => ({
         name: member.name,
         type: member.type,
@@ -147,13 +156,15 @@ async function fetchGuestData(wedding_id: string): Promise<FamilyExportData[]> {
 /**
  * Export guest data to Excel or CSV format
  *
- * Unified column format (86 columns total):
+ * Unified column format (87 columns total):
  *   Cols  0-7:  Family info (Family Name, Contact Person, Email, Phone, WhatsApp, Language, Channel, Invited By)
  *   Cols  8-37: Member 1-10 basic info — Name, Type, Age (3 cols × 10 members)
  *   Cols 38-45: Extra family info — Reference Code, RSVP Status, Total Members, Attending, Not Attending, Pending, Payment Status, Payment Amount
  *   Cols 46-85: Member 1-10 extra info — Attending, Dietary, Accessibility, Added By Guest (4 cols × 10 members)
+ *   Col  86:    Payment Method
  *
- * This format matches the import template exactly so exported files can be re-imported.
+ * Cols 0-85 match the import template so exported files can be re-imported: the import
+ * reads columns by position, so anything new goes at the end, where it is ignored.
  *
  * @param wedding_id - Wedding ID to export guests for
  * @param options - Export options (format)
@@ -211,6 +222,9 @@ export async function exportGuestData(
     );
   }
 
+  // Col 86: appended last to keep the import positions
+  headers.push('Payment Method');
+
   exportRows.push(headers);
 
   // Add data rows
@@ -264,6 +278,8 @@ export async function exportGuestData(
       }
     }
 
+    row.push(family.paymentMethod);
+
     exportRows.push(row);
   }
 
@@ -304,6 +320,7 @@ export async function exportGuestData(
   for (let i = 0; i < 10; i++) {
     columnWidths.push({ wch: 10 }, { wch: 20 }, { wch: 20 }, { wch: 15 });
   }
+  columnWidths.push({ wch: 16 }); // Payment Method
 
   worksheet['!cols'] = columnWidths;
 

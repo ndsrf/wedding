@@ -270,6 +270,8 @@ export function NotificationsPageContent({ apiPaths, header }: NotificationsPage
                 <option value="RSVP_UPDATED">{t('admin.notifications.events.rsvpEdited')}</option>
                 <option value="GUEST_ADDED">{t('admin.notifications.events.guestAdded')}</option>
                 <option value="PAYMENT_RECEIVED">{t('admin.notifications.events.paymentReceived')}</option>
+                <option value="GIFT_UPDATED">{t('admin.notifications.events.giftUpdated')}</option>
+                <option value="GIFT_DELETED">{t('admin.notifications.events.giftDeleted')}</option>
                 <option value="REMINDER_SENT">{t('admin.notifications.events.reminderSent')}</option>
                 <option value="TASK_ASSIGNED">{t('admin.notifications.events.taskAssigned')}</option>
                 <option value="TASK_COMPLETED">{t('admin.notifications.events.taskCompleted')}</option>

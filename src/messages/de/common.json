@@ -1921,7 +1921,9 @@
         "messageRead": "Nachricht gelesen",
         "messageFailed": "Nachricht fehlgeschlagen",
         "messageReceived": "Nachricht empfangen",
-        "aiReplySent": "KI-Antwort gesendet"
+        "aiReplySent": "KI-Antwort gesendet",
+        "giftUpdated": "Geschenk bearbeitet",
+        "giftDeleted": "Geschenk gelöscht"
       },
       "eventTypes": {
         "LINK_OPENED": "Link geöffnet",
@@ -1938,7 +1940,9 @@
         "MESSAGE_READ": "Nachricht gelesen",
         "MESSAGE_FAILED": "Nachricht fehlgeschlagen",
         "MESSAGE_RECEIVED": "Nachricht empfangen",
-        "AI_REPLY_SENT": "KI-Antwort gesendet"
+        "AI_REPLY_SENT": "KI-Antwort gesendet",
+        "GIFT_UPDATED": "Geschenk bearbeitet",
+        "GIFT_DELETED": "Geschenk gelöscht"
       }
     },
     "saveTheDate": {
@@ -2018,6 +2022,52 @@
         "plannedIncome": "Geplante Einnahmen",
         "difference": "Differenz (Geplant - Ist)",
         "saving": "Speichern..."
+      },
+      "tracking": "Geschenkübersicht",
+      "showFamilies": "Familien anzeigen",
+      "filterFamiliesDesc": "Filtert, welche Familien im Auswahlmenü erscheinen",
+      "filterFamilies": {
+        "all": "Alle Familien",
+        "attending": "Nur Zusagen",
+        "notAttending": "Nur Absagen"
+      },
+      "stats": {
+        "totalPayments": "Geschenke insgesamt"
+      },
+      "editTitle": "Geschenk bearbeiten",
+      "saving": "Wird gespeichert...",
+      "deleteConfirm": "Das Geschenk über {amount} von {family} löschen? Dies kann nicht rückgängig gemacht werden.",
+      "summary": {
+        "total": "Insgesamt erfasst",
+        "progressTitle": "Wer geschenkt hat (Zusagen)",
+        "families": "Familien",
+        "guests": "Gäste",
+        "givenOf": "{given, plural, one {# von {total} hat geschenkt} other {# von {total} haben geschenkt}}",
+        "missing": "{count, plural, one {# fehlt noch} other {# fehlen noch}}",
+        "averagesTitle": "Durchschnitt und Summen",
+        "group": "Gruppe",
+        "perFamily": "Durchschnitt pro Familie",
+        "perGuest": "Durchschnitt pro Gast",
+        "attending": "Kommen",
+        "declined": "Kommen nicht",
+        "unconfirmed": "Noch offen",
+        "averagesNote": "Der Durchschnitt zählt nur Familien, die geschenkt haben. Bei zugesagten Familien zählen nur die Gäste, die kommen.",
+        "splitByMethod": "Nach Zahlungsart aufschlüsseln",
+        "givingFamilies": "Schenkende Familien",
+        "pendingIncluded": "Davon {amount} noch ausstehend"
+      },
+      "method": "Zahlungsart",
+      "methods": {
+        "CASH": "Bargeld",
+        "BANK_TRANSFER": "Banküberweisung",
+        "BIZUM": "Bizum",
+        "REVOLUT": "Revolut",
+        "PAYPAL": "PayPal"
+      },
+      "referencePlaceholder": "z. B. REF-12345",
+      "errors": {
+        "TRANSACTION_DATE_FUTURE": "Das Transaktionsdatum darf nicht in der Zukunft liegen",
+        "TRANSACTION_DATE_TOO_OLD": "Das Transaktionsdatum darf nicht länger als 1 Jahr zurückliegen"
       }
     },
     "deleteDialog": {

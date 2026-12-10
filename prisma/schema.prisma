@@ -587,6 +587,7 @@ model Gift {
   family_id           String
   wedding_id          String
   amount              Decimal    @db.Decimal(10, 2)
+  payment_method      PaymentMethod @default(BANK_TRANSFER)
   reference_code_used String?
   auto_matched        Boolean    @default(false)
   status              GiftStatus @default(PENDING)
@@ -1009,6 +1010,8 @@ enum EventType {
   MESSAGE_FAILED
   MESSAGE_RECEIVED
   AI_REPLY_SENT
+  GIFT_UPDATED
+  GIFT_DELETED
 }
 
 enum TemplateType {

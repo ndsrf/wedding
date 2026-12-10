@@ -1921,7 +1921,9 @@
         "messageRead": "Messaggio Letto",
         "messageFailed": "Messaggio Non Riuscito",
         "messageReceived": "Messaggio Ricevuto",
-        "aiReplySent": "Risposta IA Inviata"
+        "aiReplySent": "Risposta IA Inviata",
+        "giftUpdated": "Regalo modificato",
+        "giftDeleted": "Regalo eliminato"
       },
       "eventTypes": {
         "LINK_OPENED": "Link Aperto",
@@ -1938,7 +1940,9 @@
         "MESSAGE_READ": "Messaggio Letto",
         "MESSAGE_FAILED": "Messaggio Non Riuscito",
         "MESSAGE_RECEIVED": "Messaggio Ricevuto",
-        "AI_REPLY_SENT": "Risposta IA Inviata"
+        "AI_REPLY_SENT": "Risposta IA Inviata",
+        "GIFT_UPDATED": "Regalo modificato",
+        "GIFT_DELETED": "Regalo eliminato"
       }
     },
     "saveTheDate": {
@@ -2018,6 +2022,52 @@
         "plannedIncome": "Entrate Previste",
         "difference": "Differenza (Previsto - Reale)",
         "saving": "Salvataggio..."
+      },
+      "tracking": "Monitoraggio regali",
+      "showFamilies": "Mostra famiglie",
+      "filterFamiliesDesc": "Filtra le famiglie che compaiono nel menu a tendina",
+      "filterFamilies": {
+        "all": "Tutte le famiglie",
+        "attending": "Solo chi partecipa",
+        "notAttending": "Solo chi non partecipa"
+      },
+      "stats": {
+        "totalPayments": "Totale regali"
+      },
+      "editTitle": "Modifica regalo",
+      "saving": "Salvataggio...",
+      "deleteConfirm": "Eliminare il regalo di {amount} di {family}? L’operazione non può essere annullata.",
+      "summary": {
+        "total": "Totale registrato",
+        "progressTitle": "Chi ha fatto un regalo (tra i partecipanti)",
+        "families": "Famiglie",
+        "guests": "Invitati",
+        "givenOf": "{given, plural, one {# su {total} ha fatto un regalo} other {# su {total} hanno fatto un regalo}}",
+        "missing": "{count, plural, one {Ne manca #} other {Ne mancano #}}",
+        "averagesTitle": "Medie e totali",
+        "group": "Gruppo",
+        "perFamily": "Media per famiglia",
+        "perGuest": "Media per invitato",
+        "attending": "Partecipano",
+        "declined": "Non partecipano",
+        "unconfirmed": "Da confermare",
+        "averagesNote": "Le medie contano solo le famiglie che hanno fatto un regalo. Per chi partecipa si contano solo gli invitati presenti.",
+        "splitByMethod": "Separa per metodo di pagamento",
+        "givingFamilies": "Famiglie con regalo",
+        "pendingIncluded": "Di cui {amount} in attesa"
+      },
+      "method": "Metodo di pagamento",
+      "methods": {
+        "CASH": "Contanti",
+        "BANK_TRANSFER": "Bonifico bancario",
+        "BIZUM": "Bizum",
+        "REVOLUT": "Revolut",
+        "PAYPAL": "PayPal"
+      },
+      "referencePlaceholder": "es. REF-12345",
+      "errors": {
+        "TRANSACTION_DATE_FUTURE": "La data della transazione non può essere futura",
+        "TRANSACTION_DATE_TOO_OLD": "La data della transazione non può risalire a più di 1 anno fa"
       }
     },
     "deleteDialog": {
