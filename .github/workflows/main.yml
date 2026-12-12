@@ -152,6 +152,7 @@ jobs:
         run: npm run build
         env:
           DATABASE_URL: postgresql://dummy:dummy@localhost:5432/dummy
+          NEXT_PUBLIC_BASE_URL: https://www.nupci.com
           NEXT_PUBLIC_IS_E2E: 'true'
           NEXTAUTH_SECRET: dummy-secret-for-build
           NEXTAUTH_URL: http://localhost:3000
@@ -245,6 +246,7 @@ jobs:
           DATABASE_URL: postgresql://wedding:wedding@localhost:5432/wedding_test
           NEXTAUTH_SECRET: test-secret-for-ci-e2e-${{ github.run_id }}
           NEXTAUTH_URL: http://localhost:3000
+          NEXT_PUBLIC_BASE_URL: http://localhost:3000
           NEXT_PUBLIC_IS_E2E: 'true'
           PLAYWRIGHT_BASE_URL: http://localhost:3000
           MASTER_ADMIN_EMAIL: master@example.com
@@ -327,6 +329,7 @@ jobs:
           platforms: linux/amd64
           build-args: |
             DATABASE_URL=postgresql://dummy:dummy@localhost:5432/dummy
+            NEXT_PUBLIC_BASE_URL=https://www.nupci.com
 
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@v4
