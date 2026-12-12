@@ -6,6 +6,7 @@
  * seeds demo data, and sends login instructions to the new planner.
  */
 
+import { SITE_URL } from '@/lib/site-url';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Resend } from 'resend';
@@ -262,7 +263,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // 9. Send planner invitation email
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+    const baseUrl = SITE_URL;
     const signinUrl = `${baseUrl}/auth/signin`;
     const langMap: Record<string, 'es' | 'en' | 'fr' | 'it' | 'de'> = {
       es: 'es', en: 'en', fr: 'fr', it: 'it', de: 'de',

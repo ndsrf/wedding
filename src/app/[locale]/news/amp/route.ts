@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url';
 import { NextRequest, NextResponse } from 'next/server';
 import { getTranslations } from '@/lib/i18n/server';
 import { Language, isValidLanguage } from '@/lib/i18n/config';
@@ -15,7 +16,7 @@ export async function GET(
   }
 
   const { t } = await getTranslations(locale as Language);
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+  const baseUrl = SITE_URL;
   const articles = getAllArticles(locale);
 
   const title = `${t('news.title')} - AMP`;

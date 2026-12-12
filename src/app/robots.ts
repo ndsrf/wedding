@@ -1,6 +1,7 @@
+import { SITE_URL } from '@/lib/site-url'
 import { MetadataRoute } from 'next'
 
-const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'
+const baseUrl = SITE_URL
 
 export default function robots(): MetadataRoute.Robots {
   return {

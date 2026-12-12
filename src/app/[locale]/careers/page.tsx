@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url';
 import { setRequestLocale } from 'next-intl/server';
 import NextLink from 'next/link';
 import { Link } from '@/i18n/routing';
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title: `Careers at ${commercialName}`,
     description: `Join our team at ${commercialName} and help us build the future of wedding management.`,
     alternates: {
-      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'}/${locale}/careers`,
+      canonical: `${SITE_URL}/${locale}/careers`,
     }
   };
 }

@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url';
 import { setRequestLocale } from 'next-intl/server';
 import NextLink from 'next/link';
 import { Link } from '@/i18n/routing';
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title: `About ${commercialName}`,
     description: `Learn about ${commercialName}`,
     alternates: {
-      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'}/${locale}/about`,
+      canonical: `${SITE_URL}/${locale}/about`,
     }
   };
 }
@@ -33,7 +34,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
   setRequestLocale(locale);
   const { t } = await getTranslations(locale as Language);
   const commercialName = process.env.NEXT_PUBLIC_COMMERCIAL_NAME || 'Nupci';
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+  const baseUrl = SITE_URL;
 
   return (
     <>

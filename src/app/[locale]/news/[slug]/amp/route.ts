@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url';
 import { NextRequest, NextResponse } from 'next/server';
 import { isValidLanguage } from '@/lib/i18n/config';
 import { renderAMPPage, convertToAMPHtml } from '@/lib/amp';
@@ -13,7 +14,7 @@ export async function GET(
     return new NextResponse('Invalid language', { status: 404 });
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+  const baseUrl = SITE_URL;
 
   let article;
   try {

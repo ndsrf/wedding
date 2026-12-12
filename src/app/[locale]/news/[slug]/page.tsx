@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url'
 import { getTranslations } from '@/lib/i18n/server'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -33,7 +34,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, slug } = await params
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'
+  const baseUrl = SITE_URL
 
   try {
     const article = await getArticle(slug, locale)
@@ -57,7 +58,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ArticlePage({ params }: Props) {
   const { locale, slug } = await params
   const { t } = await getTranslations(locale as Language)
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+  const baseUrl = SITE_URL;
 
   let article
   try {

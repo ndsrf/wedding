@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url'
 import { getTranslations } from '@/lib/i18n/server'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -16,7 +17,7 @@ const commercialName = process.env.NEXT_PUBLIC_COMMERCIAL_NAME || 'Nupci';
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params
   const { t } = await getTranslations(locale as Language)
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'
+  const baseUrl = SITE_URL
   const title = t('news.title')
   const description = t('news.subtitle')
 
@@ -34,7 +35,7 @@ export default async function NewsPage({ params }: { params: Promise<{ locale: s
   const { t } = await getTranslations(locale as Language)
   const articles = getAllArticles(locale)
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'
+  const baseUrl = SITE_URL
   const structuredData = generateStructuredData({
     type: 'WebPage',
     name: t('news.title'),

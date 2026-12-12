@@ -42,6 +42,8 @@ ENV DEPLOYMENT_TARGET=docker
 
 # Set DATABASE_URL for Next.js build (required for API route analysis)
 # This is only used during build, not for actual DB connection
+ARG NEXT_PUBLIC_BASE_URL
+ENV NEXT_PUBLIC_BASE_URL=${NEXT_PUBLIC_BASE_URL}
 ARG DATABASE_URL=postgresql://dummy:dummy@localhost:5432/dummy
 ENV DATABASE_URL=${DATABASE_URL}
 

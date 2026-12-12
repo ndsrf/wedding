@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import NextLink from 'next/link';
 import { Link } from '@/i18n/routing';
@@ -121,7 +122,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title: `${commercialName} - Wedding Management Platform`,
     description: `Transform your wedding planning business with ${commercialName}`,
     alternates: {
-      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'}/${locale}`,
+      canonical: `${SITE_URL}/${locale}`,
     }
   };
 }
@@ -135,7 +136,7 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
 
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: '' });
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+  const baseUrl = SITE_URL;
 
   return (
     <>

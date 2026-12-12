@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site-url';
 import { Metadata } from 'next';
 import { generateAMPMetadata } from '@/lib/amp';
 import { getTranslations } from '@/lib/i18n/server';
@@ -8,7 +9,7 @@ import ReCaptchaWrapper from '@/components/ReCaptchaWrapper';
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const { t } = await getTranslations(locale as Language);
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+  const baseUrl = SITE_URL;
 
   return generateAMPMetadata({
     canonical: `${baseUrl}/${locale}/contact`,
@@ -26,7 +27,7 @@ export default async function ContactLayout({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
+  const baseUrl = SITE_URL;
 
   return (
     <>
