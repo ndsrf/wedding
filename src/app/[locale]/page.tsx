@@ -121,7 +121,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title: `${commercialName} - Wedding Management Platform`,
     description: `Transform your wedding planning business with ${commercialName}`,
     alternates: {
-      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com'}/${locale}`,
+      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'}/${locale}`,
     }
   };
 }
@@ -135,7 +135,7 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
 
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: '' });
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
 
   return (
     <>

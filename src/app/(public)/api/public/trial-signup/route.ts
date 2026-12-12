@@ -262,7 +262,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // 9. Send planner invitation email
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
     const signinUrl = `${baseUrl}/auth/signin`;
     const langMap: Record<string, 'es' | 'en' | 'fr' | 'it' | 'de'> = {
       es: 'es', en: 'en', fr: 'fr', it: 'it', de: 'de',

@@ -8,7 +8,7 @@ import ReCaptchaWrapper from '@/components/ReCaptchaWrapper';
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const { t } = await getTranslations(locale as Language);
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
 
   return generateAMPMetadata({
     canonical: `${baseUrl}/${locale}/contact`,
@@ -26,7 +26,7 @@ export default async function ContactLayout({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
 
   return (
     <>

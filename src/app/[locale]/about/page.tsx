@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title: `About ${commercialName}`,
     description: `Learn about ${commercialName}`,
     alternates: {
-      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com'}/${locale}/about`,
+      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com'}/${locale}/about`,
     }
   };
 }
@@ -33,7 +33,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
   setRequestLocale(locale);
   const { t } = await getTranslations(locale as Language);
   const commercialName = process.env.NEXT_PUBLIC_COMMERCIAL_NAME || 'Nupci';
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
 
   return (
     <>

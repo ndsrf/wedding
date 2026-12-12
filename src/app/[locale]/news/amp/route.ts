@@ -15,7 +15,7 @@ export async function GET(
   }
 
   const { t } = await getTranslations(locale as Language);
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
   const articles = getAllArticles(locale);
 
   const title = `${t('news.title')} - AMP`;

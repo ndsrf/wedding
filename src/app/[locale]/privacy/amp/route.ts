@@ -14,7 +14,7 @@ export async function GET(
   }
 
   const { t } = await getTranslations(locale as Language);
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
   const commercialName = process.env.NEXT_PUBLIC_COMMERCIAL_NAME || 'Nupci';
 
   const title = `${t('privacy.title')} - AMP`;

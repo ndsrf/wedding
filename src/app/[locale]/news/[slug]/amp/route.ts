@@ -13,7 +13,7 @@ export async function GET(
     return new NextResponse('Invalid language', { status: 404 });
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
 
   let article;
   try {

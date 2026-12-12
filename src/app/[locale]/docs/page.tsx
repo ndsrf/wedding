@@ -15,7 +15,7 @@ import VideoTutorials from '@/components/docs/VideoTutorials';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
   const commercialName = process.env.NEXT_PUBLIC_COMMERCIAL_NAME || 'Nupci';
   const title = `Documentation - ${commercialName}`;
   const description = `Learn how to use ${commercialName} for wedding management. Complete documentation for planners, couples, and guests.`;
@@ -151,7 +151,7 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
   setRequestLocale(locale);
   const { t } = await getTranslations(locale as Language);
   const commercialName = process.env.NEXT_PUBLIC_COMMERCIAL_NAME || 'Nupci';
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.nupci.com';
 
   const goToLabel = t('docs.features.goTo');
 
