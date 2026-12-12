@@ -51,6 +51,18 @@ const nextConfig = {
       },
     ],
   },
+  // Single canonical host: send www.* to the apex domain used in canonicals and
+  // the sitemap, so Google doesn't index/report the same page under two hosts.
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.nupci.com' }],
+        destination: 'https://nupci.com/:path*',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     // Build Content-Security-Policy directives
     // - unsafe-inline required for Next.js hydration scripts and Tailwind inline styles
