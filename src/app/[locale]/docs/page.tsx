@@ -1,5 +1,6 @@
 import { setRequestLocale } from 'next-intl/server';
-import Link from 'next/link';
+import NextLink from 'next/link';
+import { Link } from '@/i18n/routing';
 import LanguageSelector from '@/components/LanguageSelector';
 import Image from 'next/image';
 import { getTranslations } from '@/lib/i18n/server';
@@ -137,7 +138,7 @@ function FeatureCard({
     </div>
   );
 
-  return path ? <Link href={path}>{cardBody}</Link> : <div>{cardBody}</div>;
+  return path ? <NextLink href={path}>{cardBody}</NextLink> : <div>{cardBody}</div>;
 }
 
 export default async function DocsPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -227,7 +228,7 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
 
   return (
     <>
-      <AMPLink ampUrl={`${baseUrl}/${locale}/docs`} />
+      <AMPLink ampUrl={`${baseUrl}/${locale}/docs/amp`} />
       <div className="min-h-screen bg-gradient-to-br from-rose-50 via-white to-pink-50">
         {/* Header */}
         <header className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-rose-100">
@@ -238,12 +239,12 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
               </Link>
               <div className="flex items-center gap-4">
                 <LanguageSelector />
-                <Link
+                <NextLink
                   href="/auth/signin"
                   className="px-6 py-2 bg-gradient-to-r from-rose-500 to-pink-500 text-white rounded-full hover:from-rose-600 hover:to-pink-600 transition-all shadow-md hover:shadow-lg"
                 >
                   {t('landing.nav.login')}
-                </Link>
+                </NextLink>
               </div>
             </div>
           </div>

@@ -8,6 +8,9 @@ const locales = ['en', 'es', 'fr', 'it', 'de']
 // This ensures new articles appear in the sitemap within an hour of publishing
 export const revalidate = 3600
 
+// AMP URLs are intentionally excluded: they are alternates whose canonical points
+// to the regular page, so listing them only produces "alternate page with proper
+// canonical tag" indexing reports.
 export default function sitemap(): MetadataRoute.Sitemap {
   const routes: MetadataRoute.Sitemap = []
 
@@ -30,14 +33,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
         changeFrequency: 'weekly',
         priority: page === '' ? 1.0 : 0.8,
       })
-
-      // AMP version
-      routes.push({
-        url: `${baseUrl}/${locale}${page}/amp`,
-        lastModified: new Date(),
-        changeFrequency: 'weekly',
-        priority: page === '' ? 0.9 : 0.7,
-      })
     }
   }
 
@@ -53,14 +48,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
           lastModified: new Date(article.date),
           changeFrequency: 'monthly',
           priority: 0.6,
-        })
-
-        // AMP article page
-        routes.push({
-          url: `${baseUrl}/${locale}/news/${article.slug}/amp`,
-          lastModified: new Date(article.date),
-          changeFrequency: 'monthly',
-          priority: 0.5,
         })
       }
     } catch (error) {

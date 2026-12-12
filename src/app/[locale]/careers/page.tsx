@@ -1,5 +1,6 @@
 import { setRequestLocale } from 'next-intl/server';
-import Link from 'next/link';
+import NextLink from 'next/link';
+import { Link } from '@/i18n/routing';
 import LanguageSelector from '@/components/LanguageSelector';
 import Image from 'next/image';
 import { getTranslations } from '@/lib/i18n/server';
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title: `Careers at ${commercialName}`,
     description: `Join our team at ${commercialName} and help us build the future of wedding management.`,
     alternates: {
-      canonical: `/${locale}/careers`,
+      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com'}/${locale}/careers`,
     }
   };
 }
@@ -43,12 +44,12 @@ export default async function CareersPage({ params }: { params: Promise<{ locale
             </Link>
             <div className="flex items-center gap-4">
               <LanguageSelector />
-              <Link
+              <NextLink
                 href="/auth/signin"
                 className="px-6 py-2 bg-gradient-to-r from-rose-500 to-pink-500 text-white rounded-full hover:from-rose-600 hover:to-pink-600 transition-all shadow-md hover:shadow-lg"
               >
                 {t('landing.nav.login')}
-              </Link>
+              </NextLink>
             </div>
           </div>
         </div>

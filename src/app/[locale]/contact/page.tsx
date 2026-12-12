@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
+import NextLink from 'next/link';
+import { Link } from '@/i18n/routing';
 import LanguageSelector from '@/components/LanguageSelector';
 import Image from 'next/image';
 import Footer from '@/components/Footer';
@@ -126,12 +127,12 @@ export default function ContactPage() {
             </Link>
             <div className="flex items-center gap-4">
               <LanguageSelector />
-              <Link
+              <NextLink
                 href="/auth/signin"
                 className="px-6 py-2 bg-gradient-to-r from-rose-500 to-pink-500 text-white rounded-full hover:from-rose-600 hover:to-pink-600 transition-all shadow-md hover:shadow-lg"
               >
                 {t('landing.nav.login')}
-              </Link>
+              </NextLink>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { setRequestLocale, getTranslations } from 'next-intl/server';
-import Link from 'next/link';
+import NextLink from 'next/link';
+import { Link } from '@/i18n/routing';
 import LanguageSelector from '@/components/LanguageSelector';
 import Image from 'next/image';
 import { Metadata } from 'next';
@@ -120,7 +121,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title: `${commercialName} - Wedding Management Platform`,
     description: `Transform your wedding planning business with ${commercialName}`,
     alternates: {
-      canonical: `/${locale}`,
+      canonical: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://nupci.com'}/${locale}`,
     }
   };
 }
@@ -163,12 +164,12 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
                 }}
               />
               <LanguageSelector />
-              <Link
+              <NextLink
                 href="/auth/signin"
                 className="px-6 py-2 bg-gradient-to-r from-rose-500 to-pink-500 text-white rounded-full hover:from-rose-600 hover:to-pink-600 transition-all shadow-md hover:shadow-lg"
               >
                 {t('landing.nav.login')}
-              </Link>
+              </NextLink>
             </nav>
             <MobileNav
               locale={locale}
@@ -211,7 +212,7 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
               <ArcadeEmbed />
             </div>
             <Link
-              href={`/${locale}/docs`}
+              href="/docs"
               className="absolute -right-4 lg:-right-32 top-1/2 -translate-y-1/2 hidden md:flex items-center gap-2 text-rose-500 hover:text-rose-600 transition-all duration-300 transform hover:translate-x-2 font-medium group/link"
             >
               <span className="whitespace-nowrap">{t('landing.features.seeMore')}</span>
@@ -219,7 +220,7 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
             </Link>
             <div className="mt-12 flex justify-center md:hidden">
               <Link
-                href={`/${locale}/docs`}
+                href="/docs"
                 className="flex items-center gap-2 text-rose-500 hover:text-rose-600 font-medium"
               >
                 <span>{t('landing.features.seeMore')}</span>
