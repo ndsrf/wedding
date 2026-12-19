@@ -123,12 +123,12 @@ export async function generateMagicLinks(
 // ============================================================================
 
 /**
- * Links stay valid for the whole wedding day (and the day after).
+ * Links stay valid for the wedding day and for 90 days afterwards, so guests can
+ * still open their invitation/RSVP page after the celebration.
  * wedding_date is stored at the start of the day, so comparing it directly with
  * "now" would expire every guest link at 00:00 on the wedding day itself.
- * The 48h grace also covers timezone offsets for evening celebrations.
  */
-const TOKEN_GRACE_MS = 48 * 60 * 60 * 1000;
+const TOKEN_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
 
 function isTokenExpired(weddingDate: Date | string): boolean {
   return new Date(weddingDate).getTime() + TOKEN_GRACE_MS < Date.now();
