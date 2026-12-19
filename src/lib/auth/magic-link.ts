@@ -123,6 +123,18 @@ export async function generateMagicLinks(
 // ============================================================================
 
 /**
+ * Links stay valid for the whole wedding day (and the day after).
+ * wedding_date is stored at the start of the day, so comparing it directly with
+ * "now" would expire every guest link at 00:00 on the wedding day itself.
+ * The 48h grace also covers timezone offsets for evening celebrations.
+ */
+const TOKEN_GRACE_MS = 48 * 60 * 60 * 1000;
+
+function isTokenExpired(weddingDate: Date | string): boolean {
+  return new Date(weddingDate).getTime() + TOKEN_GRACE_MS < Date.now();
+}
+
+/**
  * Validate a magic link token and return family data
  * Checks token format, database existence, and wedding date validity
  *
@@ -169,10 +181,7 @@ export const validateMagicLink = cache(async (token: string): Promise<MagicLinkV
 
     // Check if wedding date has passed
     const wedding = family.wedding;
-    const weddingDate = new Date(wedding.wedding_date);
-    const now = new Date();
-
-    if (weddingDate < now) {
+    if (isTokenExpired(wedding.wedding_date)) {
       // Token expires after wedding date
       return {
         valid: false,
@@ -238,7 +247,7 @@ export const validateMagicLinkLite = cache(async (token: string): Promise<MagicL
       return { valid: false, error: 'TOKEN_NOT_FOUND' };
     }
 
-    if (family.wedding.wedding_date < new Date()) {
+    if (isTokenExpired(family.wedding.wedding_date)) {
       return { valid: false, error: 'TOKEN_EXPIRED' };
     }
 
