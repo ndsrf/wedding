@@ -120,7 +120,7 @@ const listGuestsQuerySchema = z.object({
   rsvp_status: z.enum(['pending', 'pending_not_opened', 'pending_opened', 'submitted']).optional(),
   attendance: z.enum(['yes', 'no', 'partial']).optional(),
   channel: z.enum(['WHATSAPP', 'EMAIL', 'SMS']).optional(),
-  payment_status: z.enum(['PENDING', 'RECEIVED', 'CONFIRMED']).optional(),
+  payment_status: z.enum(['NONE', 'PENDING', 'RECEIVED', 'CONFIRMED']).optional(),
   sent_status: z.enum(['not_sent', 'sent', 'reminder_sent']).optional(),
   invited_by_admin_id: z.string().uuid().optional(),
   label_id: z.string().uuid().optional(),
@@ -278,7 +278,9 @@ export async function listGuestsHandler(
     }
 
     if (payment_status) {
-      whereClause.gifts = { some: { status: payment_status } };
+      whereClause.gifts = payment_status === 'NONE'
+        ? { none: {} }
+        : { some: { status: payment_status } };
     }
 
     if (sent_status === 'not_sent') {
