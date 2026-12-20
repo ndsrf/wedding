@@ -2118,6 +2118,7 @@
       "invitedBy": "De parte de",
       "filters": {
         "all": "Todos",
+        "noGift": "Sin regalo",
         "pending": "Pendiente",
         "pendingNotOpened": "Pendiente - No abierto",
         "pendingOpened": "Pendiente - Abierto",

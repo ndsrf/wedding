@@ -1795,6 +1795,7 @@
       "invitedBy": "Invitato da",
       "filters": {
         "all": "Tutti",
+        "noGift": "Senza regalo",
         "pending": "In Attesa",
         "pendingNotOpened": "In Attesa - Non Aperto",
         "pendingOpened": "In Attesa - Aperto",

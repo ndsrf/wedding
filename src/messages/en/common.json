@@ -2121,6 +2121,7 @@
       "invitedBy": "Invited By",
       "filters": {
         "all": "All",
+        "noGift": "No gift",
         "pending": "Pending",
         "pendingNotOpened": "Pending - Not Opened",
         "pendingOpened": "Pending - Opened",
