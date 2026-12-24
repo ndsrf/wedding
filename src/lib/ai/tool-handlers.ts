@@ -340,7 +340,7 @@ export async function handleSuggestTablesForFamily(
 
   const families = await prisma.family.findMany({
     where: await familyWhere(ctx.weddingId, familyName, familyId),
-    include: { members: { where: { attending: true }, select: { id: true, name: true, age: true } } },
+    include: { members: { where: { attending: true }, select: { id: true, name: true, age: true, table_id: true } } },
   });
   if (families.length === 0) {
     return { error: familyId ? `No family found with id "${familyId}"` : `No family found matching "${familyName}"` };
@@ -372,7 +372,7 @@ export async function handleSuggestTablesForFamily(
 
   type Suggestion = {
     tableNumber: number; capacity: number; currentOccupancy: number;
-    availableSeats: number; sharedAdminCount: number; ageDiff: number | null;
+    availableSeats: number; sharedAdminCount: number; ageDiff: number | null; alreadySeated: number;
   };
 
   const suggestions: Suggestion[] = [];
@@ -380,7 +380,9 @@ export async function handleSuggestTablesForFamily(
     const currentOccupancy =
       t.assigned_guests.length + (t.wedding.couple_table_id === t.id ? COUPLE_SEATS : 0);
     const availableSeats = t.capacity - currentOccupancy;
-    if (availableSeats < attendingCount) continue;
+    // Members already at this table are in its occupancy, as in assign_family_to_table.
+    const moving = family.members.filter((m) => m.table_id !== t.id).length;
+    if (availableSeats < moving) continue;
 
     const sharedAdminCount = invitedByAdminId
       ? t.assigned_guests.filter((g) => g.family?.invited_by_admin_id === invitedByAdminId).length
@@ -394,7 +396,7 @@ export async function handleSuggestTablesForFamily(
         ageDiff = Math.abs(familyAvgAge - tableAvgAge);
       }
     }
-    suggestions.push({ tableNumber: t.number, capacity: t.capacity, currentOccupancy, availableSeats, sharedAdminCount, ageDiff });
+    suggestions.push({ tableNumber: t.number, capacity: t.capacity, currentOccupancy, availableSeats, sharedAdminCount, ageDiff, alreadySeated: attendingCount - moving });
   }
 
   if (suggestions.length === 0) {
@@ -420,6 +422,7 @@ export async function handleSuggestTablesForFamily(
       capacity: s.capacity,
       currentOccupancy: s.currentOccupancy,
       availableSeats: s.availableSeats,
+      ...(s.alreadySeated > 0 ? { familyMembersAlreadyAtTable: s.alreadySeated } : {}),
       sharedAdminGuestsAtTable: s.sharedAdminCount,
       avgAgeDifference: s.ageDiff !== null ? Math.round(s.ageDiff * 10) / 10 : null,
     })),

@@ -115,6 +115,26 @@ describe('suggest_tables_for_family', () => {
     const result = await call('suggest_tables_for_family', { familyName: 'Duo' });
     expect((result.suggestions as Array<{ tableNumber: number }>).map((s) => s.tableNumber)).toEqual([2]);
   });
+
+  it('does not count members already at a table twice', async () => {
+    const wedding = await createWedding();
+    const family = await createFamily('Trio', ['Uno Trio', 'Dos Trio', 'Tres Trio'], wedding);
+    const table = await prisma.table.create({ data: { wedding_id: wedding, number: 1, capacity: 5 } });
+    await prisma.wedding.update({ where: { id: wedding }, data: { couple_table_id: table.id } });
+    await prisma.familyMember.updateMany({
+      where: { family_id: family.id, name: { in: ['Uno Trio', 'Dos Trio'] } },
+      data: { table_id: table.id },
+    });
+
+    const context = { ...ctx, weddingId: wedding };
+    const suggested = (await callHandler('suggest_tables_for_family', context, { familyName: 'Trio' })) as Result;
+    expect(suggested.suggestions).toEqual([
+      expect.objectContaining({ tableNumber: 1, currentOccupancy: 4, availableSeats: 1, familyMembersAlreadyAtTable: 2 }),
+    ]);
+    const assigned = (await callHandler('assign_family_to_table', context, { familyName: 'Trio', tableNumber: 1 })) as Result;
+    expect(assigned.error).toBeUndefined();
+    expect(labels(assigned)).toEqual(['Tres Trio']);
+  });
 });
 
 describe('family name search', () => {
