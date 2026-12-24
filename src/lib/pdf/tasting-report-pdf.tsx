@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Image,
 } from '@react-pdf/renderer';
+import { isScored } from '@/lib/tasting/scores';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -511,7 +512,7 @@ export function TastingReportPDF({ report, planner, wedding, labels }: TastingRe
                                   : <View style={styles.scoreThumbSpacer} />
                               )}
                               <Text style={styles.scoreParticipantName}>{s.participant.name}</Text>
-                              <Text style={styles.scoreValue}>{s.score}/10</Text>
+                              <Text style={styles.scoreValue}>{isScored(s) ? `${s.score}/10` : '—'}</Text>
                               <Text style={styles.scoreNotes}>{s.notes ?? ''}</Text>
                             </View>
                           );

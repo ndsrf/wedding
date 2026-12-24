@@ -11,6 +11,7 @@ import { readFile, access } from 'fs/promises';
 import { prisma } from '@/lib/db/prisma';
 import { TastingReportPDF, type TastingReportLabels } from '@/lib/pdf/tasting-report-pdf';
 import { TastingMenuPDF } from '@/lib/pdf/tasting-menu-pdf';
+import { summarizeScores } from '@/lib/tasting/scores';
 
 // ─── Sanitization ─────────────────────────────────────────────────────────────
 
@@ -242,17 +243,12 @@ export async function generateTastingReportHandler(weddingId: string, menuId?: s
     name: sanitize(section.name) ?? '',
     dishes: section.dishes.map((dish) => {
       const scores = dish.scores ?? [];
-      const avg =
-        scores.length > 0
-          ? Math.round((scores.reduce((sum, s) => sum + s.score, 0) / scores.length) * 10) / 10
-          : null;
       return {
         id: dish.id,
         name: sanitize(dish.name) ?? '',
         description: sanitize(dish.description, 300),
         image_url: dish.image_url ? (imageCache.get(dish.image_url) ?? null) : null,
-        average_score: avg,
-        score_count: scores.length,
+        ...summarizeScores(scores),
         scores: scores.map((s) => ({
           score: s.score,
           notes: sanitize(s.notes, 300),

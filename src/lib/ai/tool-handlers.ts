@@ -19,6 +19,7 @@ import { computeEffectiveStatus } from '@/lib/tasting/status';
 import { createProposal } from '@/lib/ai/proposals/service';
 import { matchMembers, nameContains } from '@/lib/ai/name-match';
 import { COUPLE_SEATS, PAYMENT_METHODS } from '@/lib/ai/proposals/executors';
+import { isScored, summarizeScores } from '@/lib/tasting/scores';
 import type { PaymentPayload, RsvpPayload, SeatingPayload } from '@/lib/ai/proposals/executors';
 import type { AgentActor, PreviewValue } from '@/lib/ai/agent/types';
 
@@ -732,17 +733,16 @@ export async function handleGetTastingScores(ctx: ToolContext, args: { roundNumb
     const sections = menu.sections.map((section) => ({
       name: section.name,
       dishes: section.dishes.map((dish) => {
-        const scoreValues = dish.scores.map((s) => s.score);
-        const avg = scoreValues.length > 0
-          ? Math.round((scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length) * 10) / 10
-          : null;
+        const { average_score: avg, score_count } = summarizeScores(dish.scores);
         if (avg !== null) { totalScores += avg; scoredDishCount++; }
         return {
           name: dish.name,
           isSelected: dish.is_selected,
           averageScore: avg,
-          responseCount: dish.scores.length,
-          scores: dish.scores.map((s) => ({ participant: s.participant.name, score: s.score, notes: s.notes })),
+          responseCount: score_count,
+          scores: dish.scores
+            .filter((s) => isScored(s) || s.notes)
+            .map((s) => ({ participant: s.participant.name, score: isScored(s) ? s.score : null, notes: s.notes })),
         };
       }),
     }));

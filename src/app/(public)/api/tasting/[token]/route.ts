@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { computeEffectiveStatus } from '@/lib/tasting/status';
+import { summarizeScores } from '@/lib/tasting/scores';
 
 type Params = { params: Promise<{ token: string }> };
 
@@ -54,13 +55,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   const menu = participant.menu;
   const sectionsWithAverages = menu.sections.map((section) => ({
     ...section,
-    dishes: section.dishes.map((dish) => {
-      const scores = dish.scores;
-      const avg = scores.length > 0
-        ? Math.round((scores.reduce((sum, s) => sum + s.score, 0) / scores.length) * 10) / 10
-        : null;
-      return { ...dish, average_score: avg, score_count: scores.length };
-    }),
+    dishes: section.dishes.map((dish) => ({ ...dish, ...summarizeScores(dish.scores) })),
   }));
 
   const effective_status = computeEffectiveStatus(menu.status, menu.tasting_date);

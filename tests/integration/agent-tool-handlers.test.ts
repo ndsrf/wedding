@@ -137,6 +137,45 @@ describe('suggest_tables_for_family', () => {
   });
 });
 
+describe('get_tasting_scores', () => {
+  it('does not treat a photo or note without a rating as a score of 0', async () => {
+    const wedding = await createWedding();
+    const menu = await prisma.tastingMenu.create({
+      data: {
+        wedding_id: wedding,
+        title: 'Menu',
+        participants: { create: [{ name: 'Ana' }, { name: 'Leo' }, { name: 'Mar' }] },
+        sections: { create: { name: 'Mains', order: 0, dishes: { create: [{ name: 'Fish', order: 0 }, { name: 'Rice', order: 1 }] } } },
+      },
+      include: { participants: { orderBy: { name: 'asc' } }, sections: { include: { dishes: { orderBy: { order: 'asc' } } } } },
+    });
+    const [ana, leo, mar] = menu.participants;
+    const [fish, rice] = menu.sections[0].dishes;
+    await prisma.tastingScore.createMany({
+      data: [
+        { participant_id: ana.id, dish_id: fish.id, score: 8 },
+        { participant_id: leo.id, dish_id: fish.id, score: 0, image_url: '/photo.jpg' },
+        { participant_id: mar.id, dish_id: fish.id, score: 0, notes: 'Cold' },
+        { participant_id: leo.id, dish_id: rice.id, score: 0, image_url: '/rice.jpg' },
+      ],
+    });
+
+    const [round] = (await callHandler('get_tasting_scores', { ...ctx, weddingId: wedding })) as unknown as Array<{
+      overallAverageScore: number;
+      sections: Array<{ dishes: Array<{ averageScore: number | null; responseCount: number; scores: unknown[] }> }>;
+    }>;
+    const [fishResult, riceResult] = round.sections[0].dishes;
+    expect(round.overallAverageScore).toBe(8);
+    expect(fishResult).toMatchObject({ averageScore: 8, responseCount: 1 });
+    expect(fishResult.scores).toEqual(expect.arrayContaining([
+      { participant: 'Ana', score: 8, notes: null },
+      { participant: 'Mar', score: null, notes: 'Cold' },
+    ]));
+    expect(fishResult.scores).toHaveLength(2);
+    expect(riceResult).toMatchObject({ averageScore: null, responseCount: 0, scores: [] });
+  });
+});
+
 describe('family name search', () => {
   it.each(['update_family_rsvp', 'assign_family_to_table', 'suggest_tables_for_family'])(
     '%s ignores case and accents',
