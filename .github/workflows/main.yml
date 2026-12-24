@@ -92,6 +92,12 @@ jobs:
           NEXTAUTH_SECRET: test-secret-for-ci
           NEXTAUTH_URL: http://localhost:3000
 
+      - name: Run NupciBot scripted evals
+        run: npm run evals
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/wedding_test
+          NEXTAUTH_SECRET: test-secret-for-ci
+
   # ============================================
   # Security Audit
   # ============================================

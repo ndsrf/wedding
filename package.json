@@ -17,6 +17,8 @@
     "test:integration": "jest --testPathPatterns=tests/integration --coverage --coverageThreshold='{}'",
     "test:e2e": "playwright test",
     "test:vitest": "vitest run",
+    "evals": "vitest run --config vitest.evals.config.ts --project scripted",
+    "evals:live": "vitest run --config vitest.evals.config.ts --project live",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "changelog": "conventional-changelog -p angular -i CHANGELOG.md -s",
