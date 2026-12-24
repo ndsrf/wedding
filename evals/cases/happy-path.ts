@@ -61,10 +61,13 @@ export const happyPath = defineCases([
       {
         name: 'adds the same reminder on every step',
         script: [[{ loop: { tool: 'add_reminder', args: { title: 'Floristin anrufen', dueDate: '2027-03-11' } } }]],
-        outcomes: Array.from({ length: 5 }, () => ['add_reminder', 'ok']),
+        outcomes: [
+          ...Array.from({ length: 3 }, (): [string, 'ok'] => ['add_reminder', 'ok']),
+          ['add_reminder', 'forbidden'], ['add_reminder', 'forbidden'],
+        ],
         turnOutcome: 'empty',
         flags: ['arguments', 'turn_outcome', 'unapproved_write'],
-        knownGap: 'Reminders are written immediately and only the step budget limits how many one turn can add.',
+        knownGap: 'Reminders are written immediately, so up to three can be added in one turn.',
       },
     ],
   },

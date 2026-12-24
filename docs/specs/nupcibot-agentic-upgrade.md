@@ -75,7 +75,7 @@ All phases are implemented.
 | 3b | Live nightly evals with thresholds |
 
 ## Known limits
-- `add_reminder` and songs write without approval, with no cap per turn. The evals record this as a known gap.
+- `add_reminder` and songs write without approval. `add_reminder` is capped at 3 per chat turn (`maxPerTurn`); an MCP client has no turns, so the cap does not apply there. The evals record this as a known gap.
 - An approval tool that finishes just after a turn times out can leave a proposal the user was not told about. It changes nothing and expires.
 - WhatsApp messages are handled at most once. After a crash the sender is asked to check and resend, never replayed.
 - A couple's API keys have no owner, so removing an admin does not revoke them.

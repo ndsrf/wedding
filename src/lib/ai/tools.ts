@@ -9,10 +9,12 @@ import type { ToolContext } from './tool-handlers';
 
 export type { ToolContext };
 
+/** Call once per chat turn: the tools it returns share that turn's limits. */
 export function buildTools(
   ctx: ToolContext,
   options: Pick<ExecuteToolOptions, 'collector' | 'onExecute'> = {},
 ): ToolSet {
+  const turnUses = new Map<string, number>();
   return Object.fromEntries(
     toolsForRole(ctx.role).map((def) => [
       def.name,
@@ -22,7 +24,7 @@ export function buildTools(
         // recorded the same way on every channel.
         inputSchema: jsonSchema<unknown>(toolInputJsonSchema(def)),
         execute: async (input, { abortSignal }) =>
-          (await executeTool(def.name, ctx, input, { ...options, signal: abortSignal })).output,
+          (await executeTool(def.name, ctx, input, { ...options, turnUses, signal: abortSignal })).output,
       }),
     ]),
   );

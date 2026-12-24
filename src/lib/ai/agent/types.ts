@@ -83,6 +83,8 @@ export interface AgentToolDefinition<S extends z.ZodType = z.ZodType, Ctx = unkn
   /** Whether the tool needs a wedding in context. */
   scope: 'wedding' | 'planner';
   risk: ToolRisk;
+  /** How often it may take effect in one chat turn. For writes that nobody approves. */
+  maxPerTurn?: number;
   redaction: RedactionPolicy;
   execute: (ctx: Ctx, input: z.output<S>) => Promise<unknown>;
 }

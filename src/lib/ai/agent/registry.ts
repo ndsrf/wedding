@@ -296,7 +296,7 @@ export const TOOLS: readonly RegisteredTool[] = [
       'have already resolved, e.g. from "tomorrow" or "next Friday") OR dueDateRelative (anchored to the wedding ' +
       'date itself, e.g. "2 months before the wedding") — never both; if both are given, dueDate takes precedence ' +
       'and dueDateRelative is ignored. Omit both only if no due date was mentioned at all. This tool always creates ' +
-      'a new task; it cannot edit or complete an existing one.',
+      'a new task; it cannot edit or complete an existing one. At most 3 reminders can be added per user message.',
     inputSchema: z.strictObject({
       title: text(200).describe('A short, actionable title for the reminder or task (e.g. "Book the florist").'),
       description: z.string().max(2000).optional().describe('Optional additional detail or context about the task.'),
@@ -317,6 +317,7 @@ export const TOOLS: readonly RegisteredTool[] = [
     roles: ALL_ROLES,
     scope: 'wedding',
     risk: 'low_write',
+    maxPerTurn: 3,
     redaction: {
       input: { title: 'count', description: 'count', dueDate: 'safe', dueDateRelative: 'safe' },
       output: { status: 'safe', 'task.id': 'hash' },
@@ -578,6 +579,8 @@ export interface ExecuteToolOptions {
   /** Aborting stops the wait, not a write that already reached the database. */
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Uses per tool in this chat turn. Share one map between its calls to enforce maxPerTurn. */
+  turnUses?: Map<string, number>;
   /** Called right before the handler runs, i.e. once every check has passed. */
   onExecute?: (def: RegisteredTool) => void;
 }
@@ -599,6 +602,20 @@ function assertAllowed(def: RegisteredTool, ctx: ToolContext): void {
   if (def.scope === 'wedding' && !ctx.weddingId) {
     throw new ToolRefusedError('forbidden', 'No wedding context available');
   }
+}
+
+/** Counted before the handler starts, so parallel calls cannot slip past the limit. */
+function claimTurnUse(def: RegisteredTool, uses: Map<string, number> | undefined): void {
+  if (!uses || def.maxPerTurn === undefined) return;
+  const used = uses.get(def.name) ?? 0;
+  if (used >= def.maxPerTurn) {
+    throw new ToolRefusedError(
+      'forbidden',
+      `Nothing was done: ${def.name} can be used at most ${def.maxPerTurn} times per user message. ` +
+        'Tell the user what was not added and that they can ask for it in another message.',
+    );
+  }
+  uses.set(def.name, used + 1);
 }
 
 function parseInput(def: RegisteredTool, rawInput: unknown): unknown {
@@ -683,6 +700,7 @@ export async function executeTool(
     try {
       assertAllowed(def, ctx);
       input = parseInput(def, rawInput);
+      claimTurnUse(def, options.turnUses);
     } catch (err) {
       if (!(err instanceof ToolRefusedError)) throw err;
       refusal = err;
@@ -694,6 +712,10 @@ export async function executeTool(
       return runWithDeadline(def, ctx, input, options);
     });
     result = { outcome: outcomeOf(output), output };
+    // The handler turned it down without writing, so a corrected call may still go through.
+    if (result.outcome === 'tool_error' && options.turnUses?.has(name)) {
+      options.turnUses.set(name, options.turnUses.get(name)! - 1);
+    }
   } catch (err) {
     if (err instanceof ToolRefusedError) {
       result = { outcome: err.outcome, output: { error: err.message } };

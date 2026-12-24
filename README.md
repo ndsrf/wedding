@@ -1875,7 +1875,7 @@ The platform exposes a [Model Context Protocol](https://modelcontextprotocol.io)
 | `update_family_rsvp` | Update attendance for a family or specific members (needs approval) |
 | `assign_family_to_table` | Assign attending members to a seating table (needs approval) |
 | `suggest_tables_for_family` | Rank best tables for a family to sit at |
-| `add_reminder` | Add a task/reminder to the wedding checklist |
+| `add_reminder` | Add a task/reminder to the wedding checklist (in chat, at most 3 per message) |
 | `get_wedding_invoices` | List invoices and payment balances |
 | `get_wedding_providers` | List vendors with agreed amounts and payments |
 | `get_wedding_itinerary` | Get venue addresses and event locations with times |

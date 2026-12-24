@@ -123,6 +123,32 @@ describe('the loop', () => {
     expect(handlers.handleAddReminder).not.toHaveBeenCalled();
   });
 
+  it('adds at most 3 reminders per turn, also in parallel, and starts again on the next turn', async () => {
+    const add = mockHandler('handleAddReminder');
+    add.mockResolvedValue({ status: 'created' });
+    const four = () =>
+      stream([
+        ...[1, 2, 3, 4].map((n): StreamPart => ({
+          type: 'tool-call', toolCallId: `c${n}`, toolName: 'add_reminder', input: JSON.stringify({ title: `Task ${n}` }),
+        })),
+        { type: 'finish', finishReason: { unified: 'tool-calls', raw: undefined }, usage },
+      ]);
+    const result = await runTurn(turn([four(), call('add_reminder', { title: 'Task 5' }), say('listo')]).params);
+    expect(add).toHaveBeenCalledTimes(3);
+    expect(result.toolCalls.filter((c) => c.outcome === 'forbidden')).toHaveLength(2);
+
+    await runTurn(turn([call('add_reminder', { title: 'Task 6' }), say('listo')]).params);
+    expect(add).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not count a reminder that was turned down without being saved', async () => {
+    const add = mockHandler('handleAddReminder');
+    add.mockResolvedValue({ status: 'created' }).mockResolvedValueOnce({ error: 'Invalid date' });
+    const steps = [1, 2, 3, 4].map((n) => call('add_reminder', { title: `Task ${n}` }));
+    const result = await runTurn(turn([...steps, say('listo')]).params);
+    expect(result.toolCalls.map((c) => c.outcome)).toEqual(['tool_error', 'ok', 'ok', 'ok']);
+  });
+
   it('allows 5 steps, forces text on the last, and never answers with nothing', async () => {
     mockHandler('handleGetRsvpStatus').mockResolvedValue({});
     const { model, params } = turn(async () => call('get_rsvp_status', {}));
