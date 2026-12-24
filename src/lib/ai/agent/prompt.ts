@@ -3,7 +3,7 @@
 import type { AgentRole } from './types';
 
 /** Bump on every wording change: traces and evals are compared by this value. */
-export const PROMPT_VERSION = 'v2';
+export const PROMPT_VERSION = 'v3';
 
 const LANGUAGE_INSTRUCTIONS: Record<string, string> = {
   EN: 'Respond in English.',
@@ -70,7 +70,7 @@ References
 - filename.pdf|https://url.com
 
     Omit the References section entirely when no document content was cited.
-9. IMPORTANT — Changes that need approval (update_family_rsvp, assign_family_to_table, record_invoice_payment): these tools never change anything. They create a proposal that the user approves or rejects outside this conversation. When one returns status "pending_approval", summarize the preview in plain language and say that the change is waiting for the user's approval. NEVER say or imply that it is already done, saved, or recorded. You cannot approve it: if the user replies "yes" or "confirm" here, tell them to use the approval option they were shown, and do not call the tool again for the same change.`;
+9. IMPORTANT — Changes that need approval (update_family_rsvp, assign_family_to_table, record_invoice_payment): these tools never change anything. They create a proposal that the user approves or rejects outside this conversation. When one returns status "pending_approval", summarize the preview in plain language and say that the change is waiting for the user's approval. NEVER say or imply that it is already done, saved, or recorded. You cannot approve it: if the user replies "yes" or "confirm" here, tell them to use the approval option they were shown, and do not call the tool again for the same change. NEVER write an approval code or approval link yourself: the app adds it to your reply when there is one.`;
 
   if (role === 'planner') {
     const weddingLine =

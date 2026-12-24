@@ -21,7 +21,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateApiKey, type ApiKeyContext } from '@/lib/auth/api-key';
 import { executeTool } from '@/lib/ai/agent/registry';
 import { errorClass } from '@/lib/ai/agent/tracing';
-import { apiKeyToolContext, getToolDefs } from '@/lib/ai/mcp-tool-defs';
+import { apiKeyToolContext, getToolDefs, withApprovalLink } from '@/lib/ai/mcp-tool-defs';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -88,6 +88,9 @@ Tables are numbered with fixed capacity. suggest_tables_for_family ranks by: eno
 ## Checklist & Reminders
 Due dates can be absolute (YYYY-MM-DD) or relative (WEDDING_DATE±days).
 
+## Changes that need approval
+RSVP, seating and payment changes are only proposed. The result has an approvalUrl: show it to the user, who signs in and approves or rejects the change there within 15 minutes.
+
 ## Invoices & Providers
 Invoices link to the wedding via quotes or contracts. Providers can be assigned with agreed amounts and payment tracking.
 `.trim();
@@ -114,8 +117,9 @@ async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Pr
       if (!name || typeof name !== 'string') throw { code: ERR.INVALID_PARAMS, message: 'tools/call requires params.name' };
       const { outcome, output } = await executeTool(name, apiKeyToolContext(ctx), toolArgs);
       if (outcome === 'ok' || outcome === 'pending_approval' || outcome === 'tool_error') {
+        const result = outcome === 'pending_approval' ? withApprovalLink(output) : output;
         return {
-          content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
           ...(outcome === 'tool_error' && { isError: true }),
         };
       }

@@ -13,7 +13,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateApiKey } from '@/lib/auth/api-key';
 import { executeTool, type ToolExecution } from '@/lib/ai/agent/registry';
-import { apiKeyToolContext } from '@/lib/ai/mcp-tool-defs';
+import { apiKeyToolContext, withApprovalLink } from '@/lib/ai/mcp-tool-defs';
 
 const STATUS: Partial<Record<ToolExecution['outcome'], number>> = {
   unknown_tool: 404,
@@ -49,5 +49,6 @@ export async function POST(request: NextRequest) {
 
   // ── Dispatch ──────────────────────────────────────────────────────────────
   const { outcome, output } = await executeTool(tool, apiKeyToolContext(apiKeyCtx), args);
+  if (outcome === 'pending_approval') return NextResponse.json(withApprovalLink(output));
   return NextResponse.json(output, { status: STATUS[outcome] ?? 200 });
 }

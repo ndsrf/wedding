@@ -229,3 +229,51 @@ describe('execution', () => {
     expect(collector[0]).toMatchObject({ input: { familyName: 'Smith', topN: 3 }, output: { status: 'success' } });
   });
 });
+
+describe('approval links', () => {
+  const pending = {
+    status: 'pending_approval',
+    proposalId: 'prop-1',
+    preview: { kind: 'update_family_rsvp', subject: 'Smith', changes: [] },
+    expiresAt: '2026-12-24T12:15:00.000Z',
+    message: 'for the model',
+  };
+  const originalUrl = process.env.APP_URL;
+  beforeEach(() => {
+    process.env.APP_URL = 'https://nupci.test/';
+    mocks.handleUpdateFamilyRsvp.mockResolvedValue(pending);
+  });
+  afterEach(() => {
+    if (originalUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = originalUrl;
+  });
+
+  const expectLink = (result: unknown) =>
+    expect(result).toEqual({
+      ...pending,
+      approvalUrl: 'https://nupci.test/nupcibot/approvals/prop-1',
+      message: expect.stringMatching(/Show the user approvalUrl.*2026-12-24T12:15:00\.000Z/),
+    });
+  const post = (url: string, body: object) =>
+    new NextRequest(url, { method: 'POST', headers: { Authorization: 'Bearer npci_x' }, body: JSON.stringify(body) });
+  const args = { familyName: 'Smith', attending: true };
+
+  it('are returned by /api/mcp', async () => {
+    const res = await apiMcp(post('http://localhost/api/mcp', { tool: 'update_family_rsvp', args }));
+    expect(res.status).toBe(200);
+    expectLink(await res.json());
+  });
+
+  it('are returned by /mcp', async () => {
+    const params = { name: 'update_family_rsvp', arguments: args };
+    const res = await rpcMcp(post('http://localhost/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params }));
+    const { result } = await res.json();
+    expect(result.isError).toBeUndefined();
+    expectLink(JSON.parse(result.content[0].text));
+  });
+
+  it('are not part of what the chat model gets', async () => {
+    const { output } = await executeTool('update_family_rsvp', COUPLE, args);
+    expect(output).toEqual(pending);
+  });
+});

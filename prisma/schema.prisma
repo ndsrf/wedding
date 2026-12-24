@@ -1745,6 +1745,15 @@ model AgentActionProposal {
   @@map("agent_action_proposals")
 }
 
+// Admin WhatsApp messages already taken for handling; Twilio may deliver one twice. Deleted after a day.
+model WhatsappInboundMessage {
+  message_sid String   @id
+  reply       String? // Encrypted; null until the message has been answered
+  created_at  DateTime @default(now())
+
+  @@map("whatsapp_inbound_messages")
+}
+
 // -----------------------------------------------------------------------------
 // GUEST LABELS — tag families for segmentation (e.g. "Bride side", "Work")
 // -----------------------------------------------------------------------------

@@ -23,6 +23,8 @@ jest.mock('ai', () => ({
 // @ai-sdk/* packages, which are ESM-only for the same reason as 'ai' above.
 jest.mock('@/lib/ai/retrieval', () => ({ retrieveChunks: jest.fn() }));
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { getToolDefs } from '@/lib/ai/mcp-tool-defs';
 import { buildTools } from '@/lib/ai/tools';
 import type { ApiKeyContext } from '@/lib/auth/api-key';
@@ -78,4 +80,22 @@ describe('mcp route tools/list stays in sync with buildTools()', () => {
       expect(def.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
     }
   });
+});
+
+// The stdio server keeps its own hand-written definitions, and its dependencies
+// are not installed here, so its source is checked as text.
+describe('mcp-server (stdio)', () => {
+  const source = readFileSync(join(process.cwd(), 'mcp-server/src/index.ts'), 'utf8');
+
+  it('has no trace of the old confirm flag', () => {
+    expect(source).not.toMatch(/\bconfirm\s*:|confirmation_required|CONFIRM_DESC/);
+  });
+
+  it.each(['update_family_rsvp', 'assign_family_to_table', 'record_invoice_payment'])(
+    'says that %s needs approval through a link',
+    (name) => {
+      const definition = source.slice(source.indexOf(`name: '${name}'`)).split('inputSchema')[0];
+      expect(definition).toContain('APPROVAL_DESC');
+    },
+  );
 });

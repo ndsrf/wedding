@@ -1188,10 +1188,21 @@ The AI responds **in the guest's preferred language** (ES, EN, FR, IT, DE) and a
 
 > **Active template selection**: on the day of the wedding the `wedding_day_invitation_template_id` override is used (if set); on all other days the standard `invitation_template_id` is used. This mirrors the same logic applied to the guest-facing RSVP page.
 
+##### Messages from the Couple (NupciBot)
+
+When the sender's number belongs to a wedding admin, NupciBot answers instead of the guest assistant. Reminders and songs are saved immediately; RSVP and seating changes need approval:
+
+1. The couple asks for a change, e.g. "The Smiths are coming".
+2. NupciBot replies with a preview and a 4-digit code: `Reply YES 4821 to confirm or NO 4821 to cancel`.
+3. The couple replies with the word and the code. English, Spanish, French, Italian and German words are all accepted. Nothing is applied without the code.
+
+Codes expire after **15 minutes** and stop working after 5 wrong attempts. If Twilio delivers a message twice, it is only handled once. If a number is registered for admins of different weddings, NupciBot does nothing and asks for it to be corrected.
+
 ##### Implementation Files
 
 - **AI Service**: `src/lib/ai/wedding-assistant.ts` — builds the wedding context prompt and calls OpenAI or Gemini
 - **Inbound Webhook**: `src/app/(public)/api/webhooks/twilio/inbound/route.ts` — receives Twilio POST, tracks events, returns TwiML reply
+- **WhatsApp approvals**: `src/lib/ai/proposals/whatsapp-*.ts` — reads decisions, writes the codes, ignores duplicate messages
 - **Tracking Events**: `MESSAGE_RECEIVED` and `AI_REPLY_SENT` in the `tracking_events` table
 
 #### Troubleshooting
@@ -1802,8 +1813,8 @@ The platform exposes a [Model Context Protocol](https://modelcontextprotocol.io)
 | `get_guest_list` | List all guest families with RSVP status |
 | `get_rsvp_status` | Aggregate RSVP stats (totals, completion %) |
 | `get_guests_by_label` | Count guests belonging to families with a specific label |
-| `update_family_rsvp` | Update attendance for a family or specific members |
-| `assign_family_to_table` | Assign attending members to a seating table |
+| `update_family_rsvp` | Update attendance for a family or specific members (needs approval) |
+| `assign_family_to_table` | Assign attending members to a seating table (needs approval) |
 | `suggest_tables_for_family` | Rank best tables for a family to sit at |
 | `add_reminder` | Add a task/reminder to the wedding checklist |
 | `get_wedding_invoices` | List invoices and payment balances |
@@ -1827,9 +1838,13 @@ The platform exposes a [Model Context Protocol](https://modelcontextprotocol.io)
 | `get_quote_detail` | Full quote breakdown with line items |
 | `list_contracts` | List contracts with status filter and search |
 | `list_invoices` | List invoices with status filter and search |
-| `record_invoice_payment` | Record a payment against an invoice |
+| `record_invoice_payment` | Record a payment against an invoice (needs approval) |
 
 It also exposes two MCP resources: `platform://docs` (platform quick-reference) and `invitation://schema` (full TemplateDesign JSON schema).
+
+#### Approving changes
+
+Tools marked "needs approval" never write by themselves. They return `status: "pending_approval"`, a preview and an `approvalUrl` (`APP_URL` + `/nupcibot/approvals/<id>`). The assistant shows you the link; open it, sign in as someone with access to that wedding or business, and approve or reject the change. Links expire after **15 minutes**, and a change is applied at most once. The API key alone cannot approve anything.
 
 ---
 
@@ -2049,7 +2064,7 @@ The MCP server calls these endpoints on the platform. All require auth via `Auth
 | `GET` | `/api/admin/mcp/guests` | Guest list |
 | `GET` | `/api/admin/mcp/rsvp-status` | RSVP stats |
 | `GET` | `/api/admin/mcp/suggest-tables?familyName=&topN=` | Table suggestions |
-| `POST` | `/api/mcp` | All other tools, including every write except templates and design (body: `{ tool, args }`); RSVP, seating and payment changes return a preview until called with `confirm: true` |
+| `POST` | `/api/mcp` | All other tools, including every write except templates and design (body: `{ tool, args }`); RSVP, seating and payment changes return `pending_approval` with an `approvalUrl` |
 | `GET` | `/api/admin/mcp/invoices` | Invoices |
 | `GET` | `/api/admin/mcp/providers` | Providers |
 | `GET` | `/api/planner/mcp/weddings` | Planner's weddings |

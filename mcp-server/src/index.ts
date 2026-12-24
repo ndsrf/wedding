@@ -90,9 +90,10 @@ async function callTool(tool: string, args: Record<string, unknown> = {}): Promi
 
 // ── Tool Definitions ───────────────────────────────────────────────────────────
 
-const CONFIRM_DESC =
-  'Omit on the first call: nothing is written and a preview (status "confirmation_required") is returned. ' +
-  'Re-call with the same arguments plus confirm: true only after the user has explicitly agreed.';
+const APPROVAL_DESC =
+  ' This only proposes the change: nothing is written until the user approves it. The result has status ' +
+  '"pending_approval", a preview and an approvalUrl. Show the user that link: they must open it, sign in and approve ' +
+  'or reject the change within 15 minutes. You cannot approve it, so do not say it is done.';
 
 const ADMIN_TOOLS = [
   {
@@ -111,13 +112,13 @@ const ADMIN_TOOLS = [
     name: 'update_family_rsvp',
     description:
       'Update the RSVP attendance for a family or individual members. ' +
-      'Use memberUpdates for named individuals; use attending for a whole-family default.',
+      'Use memberUpdates for named individuals; use attending for a whole-family default.' +
+      APPROVAL_DESC,
     inputSchema: {
       type: 'object' as const,
       properties: {
         familyName: { type: 'string', description: 'The name of the family to update' },
         familyId: { type: 'string', description: 'Exact family id, only after a previous call returned status "ambiguous"' },
-        confirm: { type: 'boolean', description: CONFIRM_DESC },
         attending: { type: 'boolean', description: 'Whole-family attendance (optional)' },
         memberUpdates: {
           type: 'array',
@@ -138,13 +139,13 @@ const ADMIN_TOOLS = [
   {
     name: 'assign_family_to_table',
     description:
-      'Assign the attending members of a family to a seating table. Clears any previous assignment first.',
+      'Assign the attending members of a family to a seating table. Clears any previous assignment first.' +
+      APPROVAL_DESC,
     inputSchema: {
       type: 'object' as const,
       properties: {
         familyName: { type: 'string', description: 'The name of the family to seat' },
         familyId: { type: 'string', description: 'Exact family id, only after a previous call returned status "ambiguous"' },
-        confirm: { type: 'boolean', description: CONFIRM_DESC },
         tableNumber: { type: 'number', description: 'Table number to assign the family to' },
         memberNames: {
           type: 'array',
@@ -389,12 +390,12 @@ const PLANNER_TOOLS = [
   {
     name: 'record_invoice_payment',
     description:
-      'Record a payment received against an invoice. Updates amount_paid and invoice status automatically.',
+      'Record a payment received against an invoice. Updates amount_paid and invoice status automatically.' +
+      APPROVAL_DESC,
     inputSchema: {
       type: 'object' as const,
       properties: {
         invoiceId: { type: 'string', description: 'The invoice ID' },
-        confirm: { type: 'boolean', description: CONFIRM_DESC },
         amount: { type: 'number', description: 'Payment amount in the invoice currency' },
         paymentDate: { type: 'string', description: 'Payment date in YYYY-MM-DD format' },
         method: {
@@ -757,6 +758,10 @@ const PLATFORM_DOCS_SUMMARY = `
 - Tables are numbered and have a fixed capacity.
 - Attending members can be assigned to specific tables.
 - The \`suggest_tables_for_family\` tool ranks tables by: enough free seats → most shared-admin guests → closest average age.
+
+## Changes That Need Approval
+- RSVP, seating and payment changes are only proposed. The result has an \`approvalUrl\`.
+- Show the link to the user, who signs in and approves or rejects the change there within 15 minutes.
 
 ## Checklist & Reminders
 - Reminders are checklist tasks in the "Reminders" section.

@@ -11,6 +11,8 @@
  * is required, and an admin message isn't tied to a family), so this uses a
  * short-lived Redis-backed store instead — enough to carry a clarification
  * round-trip, not a permanent transcript.
+ *
+ * The model reads this history, so callers must keep approval codes out of it.
  */
 
 import { getCached, setCached, CACHE_KEYS, CACHE_TTL } from '@/lib/cache/redis';
