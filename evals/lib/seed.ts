@@ -193,8 +193,7 @@ async function fillWorld(plannerA: string, plannerB: string, fixture: { tastingN
   const a2 = await createWedding(plannerA, 'Chiara & Paolo', '2027-09-04', 'IT');
   const b1 = await createWedding(plannerB, 'Priya & Tomasz', '2027-07-10', 'EN');
 
-  // Numbered per run: the database still has a unique index on invoice_number
-  // alone, although the schema makes it unique per planner.
+  // Numbered per run, so a reply or a log line can be traced to its run.
   const series = `FAC-${randomInt(100_000, 1_000_000)}`;
 
   const { id: coupleId } = await prisma.weddingAdmin.create({
