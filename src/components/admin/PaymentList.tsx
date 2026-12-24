@@ -10,7 +10,7 @@ import React from 'react';
 import { useTranslations, useFormatter } from 'next-intl';
 import WeddingSpinner from '@/components/shared/WeddingSpinner';
 import type { GiftStatus } from '@/types/models';
-import type { GiftMethod } from '@/lib/payments/methods';
+import { PHYSICAL_GIFT, type GiftMethod } from '@/lib/payments/methods';
 
 export interface PaymentItem {
   id: string;
@@ -50,6 +50,10 @@ const getStatusBadgeClass = (status: GiftStatus): string => {
 export function PaymentList({ payments, onUpdateStatus, onEdit, onDelete, loading }: PaymentListProps) {
   const t = useTranslations();
   const format = useFormatter();
+  const formatAmount = (payment: PaymentItem) =>
+    payment.payment_method === PHYSICAL_GIFT
+      ? '–'
+      : format.number(payment.amount, { style: 'currency', currency: 'EUR' });
 
   if (loading) {
     return (
@@ -131,7 +135,7 @@ export function PaymentList({ payments, onUpdateStatus, onEdit, onDelete, loadin
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <span className="text-sm font-medium text-gray-900">
-                    {format.number(payment.amount, { style: 'currency', currency: 'EUR' })}
+                    {formatAmount(payment)}
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -215,7 +219,7 @@ export function PaymentList({ payments, onUpdateStatus, onEdit, onDelete, loadin
               <div>
                 <h3 className="text-sm font-medium text-gray-900">{payment.family.name}</h3>
                 <p className="text-lg font-bold text-gray-900 mt-1">
-                  {format.number(payment.amount, { style: 'currency', currency: 'EUR' })}
+                  {formatAmount(payment)}
                 </p>
               </div>
               <span
