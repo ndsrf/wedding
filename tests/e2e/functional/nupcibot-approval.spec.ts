@@ -114,6 +114,11 @@ test.describe('NupciBot approvals - EXISTING_WEDDING Mode', () => {
     await page.reload();
     await expect(card).toHaveAttribute('data-status', 'PENDING');
 
+    // And closing the chat.
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(card).toBeHidden();
+    await page.getByRole('button', { name: 'NupciBot' }).click();
+
     await card.getByRole('button', { name: /confirm/i }).click();
     await expect(card).toHaveAttribute('data-status', 'EXECUTED');
     expect(await attending(seeded!.memberId)).toBe(true);

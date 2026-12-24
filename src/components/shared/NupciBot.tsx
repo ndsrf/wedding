@@ -396,6 +396,13 @@ export function NupciBot({
   // state after the panel's closing animation has finished (300 ms)
   function handleClose() {
     setIsOpen(false);
+    // The card is the only way to approve a change from here, so the chat waits
+    // for it. While a reply is loading, one may still be on its way.
+    if (isChatLoading || proposals.some((p) => p.status === 'PENDING')) {
+      setScreen('chat');
+      saveBotState(storageKey, { isOpen: false, screen: 'chat', chatHistory, conversationId: conversationRef.current });
+      return;
+    }
     clearBotState(storageKey);
     conversationRef.current = null;
     reportedRef.current.clear();

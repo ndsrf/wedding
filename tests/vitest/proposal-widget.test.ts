@@ -188,14 +188,44 @@ describe('NupciBot approval cards', () => {
     await screen.findByRole('group', { name: 'Update RSVP' });
   });
 
-  it('forgets the conversation on close', async () => {
+  it('keeps a pending change when closed, for when the chat is opened again', async () => {
+    open();
+    ask();
+    await screen.findByRole('button', { name: 'Confirm' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(saved()).toMatchObject({ isOpen: false, screen: 'chat', conversationId: expect.any(String) });
+    fireEvent.click(screen.getByRole('button', { name: 'NupciBot' }));
+    expect(await screen.findByRole('button', { name: 'Confirm' })).toBeTruthy();
+
+    // Also when another page was opened meanwhile.
+    const state = { ...saved(), isOpen: false };
+    cleanup();
+    open(state);
+    fireEvent.click(screen.getByRole('button', { name: 'NupciBot' }));
+    expect(await screen.findByRole('button', { name: 'Confirm' })).toBeTruthy();
+  });
+
+  it('keeps the conversation when closed before the reply is there', async () => {
+    let release!: (response: Response) => void;
+    chat = () => new Promise<Response>((resolve) => (release = resolve));
+    open();
+    ask();
+    await waitFor(() => expect(calls('/chat')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    release(new Response('Waiting for your approval.', { headers: { 'Content-Type': 'text/plain' } }));
+    await waitFor(() => expect(calls('?conversationId=')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'NupciBot' }));
+    expect(await screen.findByRole('button', { name: 'Confirm' })).toBeTruthy();
+  });
+
+  it('forgets the conversation on close once every change was decided', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       open();
       ask();
-      await screen.findByRole('group', { name: 'Update RSVP' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
       // Let the widget finish saving before closing it.
-      await waitFor(() => expect(saved().chatHistory).toHaveLength(2));
+      await waitFor(() => expect(saved().chatHistory).toHaveLength(3));
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
       await vi.advanceTimersByTimeAsync(400);
       expect(saved()).toBeNull();
