@@ -90,6 +90,10 @@ async function callTool(tool: string, args: Record<string, unknown> = {}): Promi
 
 // ── Tool Definitions ───────────────────────────────────────────────────────────
 
+const CONFIRM_DESC =
+  'Omit on the first call: nothing is written and a preview (status "confirmation_required") is returned. ' +
+  'Re-call with the same arguments plus confirm: true only after the user has explicitly agreed.';
+
 const ADMIN_TOOLS = [
   {
     name: 'get_guest_list',
@@ -112,6 +116,8 @@ const ADMIN_TOOLS = [
       type: 'object' as const,
       properties: {
         familyName: { type: 'string', description: 'The name of the family to update' },
+        familyId: { type: 'string', description: 'Exact family id, only after a previous call returned status "ambiguous"' },
+        confirm: { type: 'boolean', description: CONFIRM_DESC },
         attending: { type: 'boolean', description: 'Whole-family attendance (optional)' },
         memberUpdates: {
           type: 'array',
@@ -137,6 +143,8 @@ const ADMIN_TOOLS = [
       type: 'object' as const,
       properties: {
         familyName: { type: 'string', description: 'The name of the family to seat' },
+        familyId: { type: 'string', description: 'Exact family id, only after a previous call returned status "ambiguous"' },
+        confirm: { type: 'boolean', description: CONFIRM_DESC },
         tableNumber: { type: 'number', description: 'Table number to assign the family to' },
         memberNames: {
           type: 'array',
@@ -386,6 +394,7 @@ const PLANNER_TOOLS = [
       type: 'object' as const,
       properties: {
         invoiceId: { type: 'string', description: 'The invoice ID' },
+        confirm: { type: 'boolean', description: CONFIRM_DESC },
         amount: { type: 'number', description: 'Payment amount in the invoice currency' },
         paymentDate: { type: 'string', description: 'Payment date in YYYY-MM-DD format' },
         method: {
@@ -414,20 +423,11 @@ async function handleTool(name: string, args: Record<string, unknown>): Promise<
     case 'get_rsvp_status':
       return apiGet('/api/admin/mcp/rsvp-status');
 
-    case 'update_family_rsvp':
-      return apiPost('/api/admin/mcp/update-rsvp', args);
-
-    case 'assign_family_to_table':
-      return apiPost('/api/admin/mcp/assign-table', args);
-
     case 'suggest_tables_for_family': {
       const params: Record<string, string> = { familyName: String(args.familyName) };
       if (args.topN) params.topN = String(args.topN);
       return apiGet('/api/admin/mcp/suggest-tables', params);
     }
-
-    case 'add_reminder':
-      return apiPost('/api/admin/mcp/reminders', args);
 
     case 'get_wedding_invoices':
       return apiGet('/api/admin/mcp/invoices');

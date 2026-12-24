@@ -36,9 +36,12 @@ export function UniversalNupciBot() {
   const variant = isPlannerPath || userRole === 'planner' ? 'planner' : 'admin';
   
   // 2. Determine wedding ID
-  // For planners, it might be in the URL params ([id])
+  // For planners, it is the [id] param, but only under /planner/weddings: other
+  // routes use [id] for other things and the chat API rejects unknown weddings
   // For admins, it might be in the session
-  const weddingId = (params?.id as string | undefined) || session?.user?.wedding_id;
+  const isPlannerWeddingPath = pathname?.startsWith('/planner/weddings/');
+  const weddingId =
+    (isPlannerWeddingPath ? (params?.id as string | undefined) : undefined) || session?.user?.wedding_id;
   
   // 3. Determine API endpoint and storage key
   const apiEndpoint = variant === 'planner'

@@ -10,6 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/middleware';
+import { verifyWeddingAccess } from '@/lib/checklist/access';
 import { generateNupciBotReply, type ChatMessage } from '@/lib/ai/nupcibot';
 import { streamRagChat } from '@/lib/ai/rag-chat';
 import { isVectorEnabled } from '@/lib/db/vector-prisma';
@@ -21,12 +22,12 @@ export async function POST(request: NextRequest) {
     const user = await requireRole('planner');
 
     const body = await request.json();
-    const { message, history = [], language = 'EN', userName, weddingId } = body as {
+    const { message, history = [], language = 'EN', userName, weddingId: requestedWeddingId } = body as {
       message: string;
       history: ChatMessage[];
       language?: string;
       userName?: string;
-      weddingId?: string;
+      weddingId?: unknown;
     };
 
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
@@ -35,6 +36,20 @@ export async function POST(request: NextRequest) {
         error: { code: API_ERROR_CODES.VALIDATION_ERROR, message: 'Message is required' },
       };
       return NextResponse.json(response, { status: 400 });
+    }
+
+    // weddingId comes from the client and scopes every wedding tool, so it must
+    // be a plain string for a wedding this planner owns.
+    let weddingId: string | undefined;
+    if (requestedWeddingId !== undefined && requestedWeddingId !== null) {
+      if (typeof requestedWeddingId !== 'string' || !(await verifyWeddingAccess(user, requestedWeddingId))) {
+        const response: APIResponse = {
+          success: false,
+          error: { code: API_ERROR_CODES.NOT_FOUND, message: 'Wedding not found' },
+        };
+        return NextResponse.json(response, { status: 404 });
+      }
+      weddingId = requestedWeddingId;
     }
 
     // Cap history at last 20 messages

@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
 import { requireRole } from '@/lib/auth/middleware';
+import { resolveAdminPhoneUpdate } from '@/lib/admin-phone';
+import { API_ERROR_CODES } from '@/types/api';
 
 const updateProfileSchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -49,11 +51,26 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const validated = updateProfileSchema.parse(body);
 
+    const phoneUpdate =
+      validated.phone !== undefined ? await resolveAdminPhoneUpdate(user.id, validated.phone) : null;
+    if (phoneUpdate?.conflict) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: API_ERROR_CODES.ADMIN_PHONE_ALREADY_EXISTS,
+            message: 'This phone number is already registered as an admin for another active wedding',
+          },
+        },
+        { status: 409 },
+      );
+    }
+
     const updated = await prisma.weddingAdmin.update({
       where: { id: user.id },
       data: {
         ...(validated.name !== undefined && { name: validated.name }),
-        ...(validated.phone !== undefined && { phone: validated.phone }),
+        ...(phoneUpdate && { phone: phoneUpdate.phone }),
       },
       select: { id: true, name: true, email: true, phone: true },
     });

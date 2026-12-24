@@ -20,6 +20,11 @@ import { recordInvoicePayment } from '@/lib/invoices/service';
 
 // ── Context ───────────────────────────────────────────────────────────────────
 
+/**
+ * plannerId is also set for wedding_admin callers (it identifies the planner
+ * behind their wedding, e.g. for knowledge-base scoping), so its presence alone
+ * never proves the caller is a planner. Planner-wide handlers check role too.
+ */
 export interface ToolContext {
   weddingId?: string;
   plannerId?: string;
@@ -447,7 +452,7 @@ export async function handleAddReminder(
 // ── Planner Weddings ──────────────────────────────────────────────────────────
 
 export async function handleGetPlannerWeddings(ctx: ToolContext) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const weddings = await prisma.wedding.findMany({
     where: { planner_id: ctx.plannerId },
     select: {
@@ -702,7 +707,7 @@ export async function handleListQuotes(
   ctx: ToolContext,
   args: { status?: string; search?: string },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const { status, search } = args;
   const quotes = await prisma.quote.findMany({
     where: {
@@ -743,7 +748,7 @@ export async function handleListQuotes(
 // ── Get Quote Detail ──────────────────────────────────────────────────────────
 
 export async function handleGetQuoteDetail(ctx: ToolContext, args: { quoteId: string }) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const quote = await prisma.quote.findFirst({
     where: { id: args.quoteId, planner_id: ctx.plannerId },
     include: {
@@ -783,7 +788,7 @@ export async function handleListContracts(
   ctx: ToolContext,
   args: { status?: string; search?: string },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const { status, search } = args;
   const contracts = await prisma.contract.findMany({
     where: {
@@ -830,7 +835,7 @@ export async function handleListInvoices(
   ctx: ToolContext,
   args: { status?: string; search?: string },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const { status, search } = args;
   const invoices = await prisma.invoice.findMany({
     where: {
@@ -888,7 +893,7 @@ export async function handleRecordInvoicePayment(
   ctx: ToolContext,
   args: { invoiceId: string; amount: number; paymentDate: string; method?: string; reference?: string; confirm?: boolean },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const { invoiceId, amount, paymentDate, method, reference, confirm } = args;
 
   const parsedDate = new Date(paymentDate);

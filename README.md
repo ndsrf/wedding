@@ -2012,10 +2012,8 @@ The MCP server calls these endpoints on the platform. All require auth via `Auth
 |--------|------|-------------|
 | `GET` | `/api/admin/mcp/guests` | Guest list |
 | `GET` | `/api/admin/mcp/rsvp-status` | RSVP stats |
-| `POST` | `/api/admin/mcp/update-rsvp` | Update RSVP |
-| `POST` | `/api/admin/mcp/assign-table` | Assign to table |
 | `GET` | `/api/admin/mcp/suggest-tables?familyName=&topN=` | Table suggestions |
-| `POST` | `/api/admin/mcp/reminders` | Add reminder |
+| `POST` | `/api/mcp` | All other tools, including every write except templates and design (body: `{ tool, args }`); RSVP, seating and payment changes return a preview until called with `confirm: true` |
 | `GET` | `/api/admin/mcp/invoices` | Invoices |
 | `GET` | `/api/admin/mcp/providers` | Providers |
 | `GET` | `/api/planner/mcp/weddings` | Planner's weddings |
