@@ -143,7 +143,7 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "jsdom": "^26.0.0",
+    "jsdom": "^28.0.0",
     "@hono/node-server": ">=1.19.13",
     "effect": "^3.20.0",
     "@babel/runtime": ">=7.26.10",
@@ -160,10 +160,14 @@
     "unzipper": "^0.12.5",
     "serialize-javascript": "^7.0.4",
     "test-exclude": "^8.0.0",
+    "postcss-selector-parser": "^6.1.6",
     "deepmerge-ts": "^8.0.0",
-    "mysql2": ">=3.24.4",
+    "mysql2": ">=3.25.0",
     "@hyperdx/otel-web-session-recorder": {
       "fflate": ">=0.7.5"
+    },
+    "htmlparser2": {
+      "domutils": "^4.1.0"
     }
   }
 }
