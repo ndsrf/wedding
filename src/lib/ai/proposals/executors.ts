@@ -6,8 +6,7 @@
  * proposal is never applied on top of data that changed since. Every write is
  * scoped to the proposal's tenant again, whatever the payload says.
  *
- * Lock order is family members, then table: the admin seating handler locks in
- * that order too (the member row, then the table through its foreign key).
+ * Lock order is table, then family members, as in the seating page's handlers.
  */
 
 import { z } from 'zod';
@@ -145,9 +144,7 @@ const assignFamilyToTable: ProposalExecutor<SeatingPayload> = {
   async check(tx, payload, scope) {
     const weddingId = requireWedding(scope);
     // Seating anyone at this table needs a key-share lock on its row, so while
-    // it is held the occupancy counted below cannot grow. Taken before the members:
-    // the seating page locks the table with its first guest, so the other order
-    // deadlocks with it.
+    // it is held the occupancy counted below cannot grow.
     const [table] = await tx.$queryRaw<Array<{ number: number; capacity: number }>>`
       SELECT "number", "capacity" FROM "tables"
       WHERE "id" = ${payload.tableId} AND "wedding_id" = ${weddingId}
