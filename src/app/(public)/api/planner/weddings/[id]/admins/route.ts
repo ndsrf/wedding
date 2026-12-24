@@ -202,7 +202,7 @@ export async function POST(
         select: { id: true },
       }),
       processedPhone
-        ? isAdminPhoneTaken(processedPhone)
+        ? isAdminPhoneTaken(processedPhone, weddingId)
         : Promise.resolve(false),
     ]);
 

@@ -11,7 +11,7 @@ import { NextRequest } from 'next/server';
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
     wedding: { findFirst: jest.fn(), findMany: jest.fn() },
-    weddingAdmin: { findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    weddingAdmin: { findFirst: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn() },
     quote: { findMany: jest.fn(), findFirst: jest.fn() },
     contract: { findMany: jest.fn() },
     invoice: { findMany: jest.fn(), findFirst: jest.fn() },
@@ -39,7 +39,7 @@ const mockValidateApiKey = validateApiKey as jest.Mock;
 const mockStream = streamRagChat as jest.Mock;
 const mockWeddingFindFirst = prisma.wedding.findFirst as jest.Mock;
 const mockAdminFindFirst = prisma.weddingAdmin.findFirst as jest.Mock;
-const mockAdminFindUnique = prisma.weddingAdmin.findUnique as jest.Mock;
+const mockAdminFindUnique = prisma.weddingAdmin.findUniqueOrThrow as jest.Mock;
 const mockAdminUpdate = prisma.weddingAdmin.update as jest.Mock;
 
 function request(body: object, method = 'POST') {
@@ -135,16 +135,17 @@ describe('planner-wide tools via /api/mcp', () => {
 describe('PATCH /api/admin/me phone', () => {
   beforeEach(() => {
     mockRequireRole.mockResolvedValue({ id: 'admin-1', role: 'wedding_admin' });
-    mockAdminFindUnique.mockResolvedValue({ phone: '+34600000001', wedding: { wedding_country: 'ES' } });
+    mockAdminFindUnique.mockResolvedValue({ phone: '+34600000001', wedding_id: 'w1', wedding: { wedding_country: 'ES' } });
     mockAdminFindFirst.mockResolvedValue(null);
     mockAdminUpdate.mockResolvedValue({ id: 'admin-1' });
   });
 
-  it('refuses a number used by another admin, however it is formatted', async () => {
+  it('refuses a number used in another wedding, however it is formatted', async () => {
     mockAdminFindFirst.mockImplementation(async ({ where }) => (where.phone === '+34600000002' ? { id: 'admin-2' } : null));
     const res = await patchMe(request({ phone: '600 000 002' }, 'PATCH'));
     expect(res.status).toBe(409);
     expect(mockAdminUpdate).not.toHaveBeenCalled();
+    expect(mockAdminFindFirst.mock.calls[0][0].where).toMatchObject({ wedding_id: { not: 'w1' } });
   });
 
   it('saves a free number in the format the WhatsApp webhook looks up', async () => {
