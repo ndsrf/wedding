@@ -16,6 +16,7 @@
     "test:unit": "jest --testPathPatterns=tests/unit --coverage --coverageThreshold='{}'",
     "test:integration": "jest --testPathPatterns=tests/integration --coverage --coverageThreshold='{}'",
     "test:e2e": "playwright test",
+    "test:vitest": "vitest run",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "changelog": "conventional-changelog -p angular -i CHANGELOG.md -s",
@@ -52,6 +53,7 @@
     "@liveblocks/react": "^3.15.3",
     "@liveblocks/react-tiptap": "^3.15.3",
     "@liveblocks/yjs": "^3.15.3",
+    "@opentelemetry/api": "1.9.1",
     "@opentelemetry/instrumentation-undici": "^0.31.0",
     "@prisma/adapter-pg": "^7.3.0",
     "@prisma/client": "^7.10.0",
@@ -111,6 +113,7 @@
     "@commitlint/cli": "^21.0.0",
     "@commitlint/config-conventional": "^21.0.0",
     "@eslint/js": "^10.0.1",
+    "@opentelemetry/sdk-trace-base": "^2.11.0",
     "@playwright/test": "^1.49.1",
     "@tailwindcss/postcss": "^4.2.1",
     "@tailwindcss/typography": "^0.5.19",
@@ -136,6 +139,7 @@
     "tailwindcss": "^4.2.1",
     "tsx": "^4.21.0",
     "typescript": "^5.7.3",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "overrides": {

@@ -18,6 +18,7 @@ import { GoogleGenAI } from '@google/genai';
 import { ResourceType, Language } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { checkResourceLimit, recordResourceUsage, formatLimitError } from '@/lib/license/usage';
+import { errorClass, traceLlmCall } from './agent/tracing';
 
 // ============================================================================
 // TYPES
@@ -513,12 +514,14 @@ async function generateWithOpenAI(
     { role: 'user', content: userMessage },
   ];
 
-  const response = await openai.chat.completions.create({
-    model,
-    messages,
-    max_tokens: 600,
-    temperature: 0.7,
-  });
+  const response = await traceLlmCall({ provider: 'openai', model, functionId: 'nupcibot' }, () =>
+    openai.chat.completions.create({
+      model,
+      messages,
+      max_tokens: 600,
+      temperature: 0.7,
+    }),
+  );
 
   return response.choices[0]?.message?.content?.trim() ?? null;
 }
@@ -552,7 +555,9 @@ async function generateWithGemini(
     config: { systemInstruction: systemPrompt },
     history: geminiHistory,
   });
-  const result = await chat.sendMessage({ message: userMessage });
+  const result = await traceLlmCall({ provider: 'gcp.gemini', model: modelName, functionId: 'nupcibot' }, () =>
+    chat.sendMessage({ message: userMessage }),
+  );
   return result.text?.trim() || null;
 }
 
@@ -587,7 +592,7 @@ export async function generateNupciBotReply(
       });
       effectivePlannerId = wedding?.planner_id;
     } catch (err) {
-      console.warn('[NUPCIBOT] Failed to fetch planner info:', err);
+      console.warn('[NUPCIBOT] Failed to fetch planner info:', errorClass(err));
     }
   }
 
@@ -606,7 +611,7 @@ export async function generateNupciBotReply(
         role: role === 'admin' ? 'wedding_admin' : 'planner',
         language: (language as Language) || 'ES',
       });
-      console.warn(`[NUPCIBOT] Limit reached for planner ${effectivePlannerId}: ${errorMessage}`);
+      console.warn(`[NUPCIBOT] Limit reached for planner ${effectivePlannerId}`);
       return errorMessage;
     }
   }
@@ -636,7 +641,7 @@ export async function generateNupciBotReply(
         songQuestionsEnabled = wedding.song_question_family_enabled || wedding.song_question_individual_enabled;
       }
     } catch (err) {
-      console.warn('[NUPCIBOT] Failed to fetch wedding info:', err);
+      console.warn('[NUPCIBOT] Failed to fetch wedding info:', errorClass(err));
     }
   }
 
@@ -672,7 +677,7 @@ export async function generateNupciBotReply(
 
     return reply;
   } catch (error) {
-    console.error('[NUPCIBOT] Generation failed:', error);
+    console.error('[NUPCIBOT] Generation failed:', errorClass(error));
     return null;
   }
 }

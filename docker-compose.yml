@@ -75,6 +75,10 @@ services:
       APP_URL: ${APP_URL:?App URL is required}
       REDIS_URL: ${REDIS_URL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Observability (optional)
+      HYPERDX_API_KEY: ${HYPERDX_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      AGENT_TRACE_HASH_KEY: ${AGENT_TRACE_HASH_KEY:-}
       MASTER_ADMIN_EMAILS: ${MASTER_ADMIN_EMAILS:-}
     depends_on:
       db:

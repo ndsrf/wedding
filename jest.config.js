@@ -20,6 +20,7 @@ const customJestConfig = {
     '<rootDir>/node_modules/',
     '<rootDir>/.next/',
     '<rootDir>/tests/e2e/',
+    '<rootDir>/tests/vitest/', // ESM-only packages: run with npm run test:vitest
   ],
   collectCoverageFrom: [
     'src/**/*.{js,jsx,ts,tsx}',

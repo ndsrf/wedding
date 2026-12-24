@@ -21,6 +21,7 @@ import { checkResourceLimit, recordResourceUsage, formatLimitError } from '@/lib
 import { t as translate } from '@/lib/i18n/server';
 import type { Language as I18nLanguage } from '@/lib/i18n/config';
 import { resolveLabel } from '@/lib/rsvp-questions/localized';
+import { errorClass, traceLlmCall } from './agent/tracing';
 
 // ============================================================================
 // TYPES
@@ -453,15 +454,17 @@ async function generateWithOpenAI(systemPrompt: string, userMessage: string): Pr
 
   const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
 
-  const response = await openai.chat.completions.create({
-    model,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userMessage },
-    ],
-    max_tokens: 600,
-    temperature: 0.7,
-  });
+  const response = await traceLlmCall({ provider: 'openai', model, functionId: 'wedding-assistant' }, () =>
+    openai.chat.completions.create({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userMessage },
+      ],
+      max_tokens: 600,
+      temperature: 0.7,
+    }),
+  );
 
   return response.choices[0]?.message?.content?.trim() ?? null;
 }
@@ -480,11 +483,13 @@ async function generateWithGemini(systemPrompt: string, userMessage: string): Pr
   const ai = new GoogleGenAI({ apiKey });
   const modelName = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
 
-  const result = await ai.models.generateContent({
-    model: modelName,
-    contents: userMessage,
-    config: { systemInstruction: systemPrompt },
-  });
+  const result = await traceLlmCall({ provider: 'gcp.gemini', model: modelName, functionId: 'wedding-assistant' }, () =>
+    ai.models.generateContent({
+      model: modelName,
+      contents: userMessage,
+      config: { systemInstruction: systemPrompt },
+    }),
+  );
   return result.text?.trim() || null;
 }
 
@@ -530,7 +535,7 @@ export async function generateWeddingReply(
       role: 'wedding_admin', // Guests are part of the couple's wedding context
       language: (language as Language) || 'ES',
     });
-    console.warn(`[AI_ASSISTANT] Limit reached for planner ${wedding.planner_id}: ${errorMessage}`);
+    console.warn(`[AI_ASSISTANT] Limit reached for planner ${wedding.planner_id}`);
     return errorMessage;
   }
 
@@ -545,7 +550,8 @@ export async function generateWeddingReply(
   console.log('[AI_ASSISTANT] Generating reply', {
     provider,
     language,
-    family: family?.name ?? '(unknown)',
+    weddingId: wedding.id,
+    knownFamily: !!family,
     messageLength: guestMessage.length,
   });
 
@@ -567,7 +573,7 @@ export async function generateWeddingReply(
 
     return reply;
   } catch (error) {
-    console.error('[AI_ASSISTANT] Generation failed:', error);
+    console.error('[AI_ASSISTANT] Generation failed:', errorClass(error));
     return null;
   }
 }
