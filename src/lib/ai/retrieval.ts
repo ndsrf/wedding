@@ -109,7 +109,7 @@ export async function retrieveChunks(params: RetrievalParams): Promise<Retrieved
              "docType" = 'SYSTEM_MANUAL'::"DocType"
              AND (
                metadata->>'role' = 'planner' 
-               OR (metadata->>'role' = 'admin' AND $4 IS NOT NULL)
+               OR (metadata->>'role' = 'admin' AND $4::text IS NOT NULL)
                OR metadata->>'role' IS NULL
              )
            )

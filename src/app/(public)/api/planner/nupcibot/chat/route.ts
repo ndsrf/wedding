@@ -13,8 +13,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/middleware';
 import { verifyWeddingAccess } from '@/lib/checklist/access';
 import { generateNupciBotReply } from '@/lib/ai/nupcibot';
-import { parseConversationId, parseHistory } from '@/lib/ai/agent/chat-input';
+import { MAX_MESSAGE_LENGTH, parseConversationId, parseHistory } from '@/lib/ai/agent/chat-input';
 import { streamRagChat } from '@/lib/ai/rag-chat';
+import { errorClass } from '@/lib/ai/agent/tracing';
 import { isVectorEnabled } from '@/lib/db/vector-prisma';
 import type { APIResponse } from '@/types/api';
 import { API_ERROR_CODES } from '@/types/api';
@@ -55,11 +56,12 @@ export async function POST(request: NextRequest) {
       weddingId = requestedWeddingId;
     }
 
+    const userMessage = message.trim().slice(0, MAX_MESSAGE_LENGTH);
     const chatHistory = parseHistory(history);
 
     if (isVectorEnabled()) {
       return streamRagChat({
-        userMessage: message.trim(),
+        userMessage,
         history: chatHistory,
         language,
         userName,
@@ -72,7 +74,7 @@ export async function POST(request: NextRequest) {
 
     // Fallback: non-streaming JSON response
     const reply = await generateNupciBotReply(
-      message.trim(),
+      userMessage,
       chatHistory,
       language,
       userName,
@@ -113,7 +115,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 403 });
     }
 
-    console.error('[NUPCIBOT] Planner chat error:', error);
+    console.error('[NUPCIBOT] Planner chat error:', errorClass(error));
     const response: APIResponse = {
       success: false,
       error: { code: API_ERROR_CODES.INTERNAL_ERROR, message: 'Failed to generate reply' },

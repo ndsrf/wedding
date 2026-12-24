@@ -164,6 +164,16 @@ describe('time budget', () => {
     expect(recordResourceUsage).toHaveBeenCalledTimes(1);
   });
 
+  it('charges a turn the user left after a tool ran but before any text', async () => {
+    mockHandler('handleAddReminder').mockResolvedValue({});
+    const { params, model } = turn([call('add_reminder', { title: 'x' }), hang()]);
+    const { textStream, result } = await streamTurn(params);
+    await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(2));
+    await textStream.cancel();
+    expect((await result).outcome).toBe('cancelled');
+    expect(recordResourceUsage).toHaveBeenCalledTimes(1);
+  });
+
   it('streams the fallback when nothing was written', async () => {
     const { params } = turn([hang()], { budget: { totalMs: 30 } });
     const { textStream } = await streamTurn(params);

@@ -35,9 +35,20 @@ function fill(template: string, values: Record<string, string | number>): string
   return template.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));
 }
 
+/**
+ * Guests choose their own names. Control and direction characters in one could
+ * break a line, or show "from → to" the other way round. Joiners stay: some
+ * scripts and emoji need them.
+ */
+function clean(text: string): string {
+  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').replace(/(?![\u200C\u200D])\p{Cf}/gu, '');
+}
+
 function formatMoney(amount: string, currency: string, locale: string): string {
   try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(Number(amount));
+    // Always the stored cents: by default Intl rounds yen, for one, to whole units.
+    const decimals = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+    return new Intl.NumberFormat(locale, { style: 'currency', currency, ...decimals }).format(Number(amount));
   } catch {
     // Invoice currencies are free text, and Intl rejects anything but ISO codes.
     return `${amount} ${currency}`;
@@ -84,15 +95,17 @@ export function localizePreview(
   const { t } = resolve(language);
   return {
     title: lookup(t.titles, preview.kind) ?? t.titles.generic,
-    subject: preview.subject,
+    subject: clean(preview.subject),
     lines: preview.changes.map((change) => {
       const label = (change.labelKey && lookup(t.fields, change.labelKey)) || change.label;
       const to = formatValue(change.to, language);
-      return change.from === undefined || change.from === null
-        ? `${label}: ${to}`
-        : `${label}: ${formatValue(change.from, language)} → ${to}`;
+      return clean(
+        change.from === undefined || change.from === null
+          ? `${label}: ${to}`
+          : `${label}: ${formatValue(change.from, language)} → ${to}`,
+      );
     }),
-    warnings: (preview.warnings ?? []).map((warning) => formatWarning(warning, language)),
+    warnings: (preview.warnings ?? []).map((warning) => clean(formatWarning(warning, language))),
   };
 }
 

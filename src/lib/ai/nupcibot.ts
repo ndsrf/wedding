@@ -442,7 +442,9 @@ function buildSystemPrompt(
   };
 
   const langInstruction = languageInstructions[language] ?? languageInstructions['EN'];
-  const userLine = userName ? `You are talking to ${userName}. Address them by name when appropriate.\n` : '';
+  // Client input: on one line and short, it cannot pose as another prompt section.
+  const name = typeof userName === 'string' ? userName.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+  const userLine = name ? `You are talking to ${name}. Address them by name when appropriate.\n` : '';
   const today = new Date().toISOString().split('T')[0];
 
   const weddingLine =

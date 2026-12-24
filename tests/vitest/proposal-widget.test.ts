@@ -208,3 +208,21 @@ describe('NupciBot approval cards', () => {
     }
   });
 });
+
+describe('NupciBot reply links', () => {
+  it('only ever leave the app over http(s), and never pose as internal pages', async () => {
+    const content = [
+      'See', '', 'References', '- Guide|https://nupci.test/guide', '- Script|javascript:alert(1)', '- Data|data:text/html,x',
+      '[LINKS]', '/admin/guests|Guests', '//evil.test|Tables', '/\\evil.test|Seating',
+    ].join('\n');
+    open({ chatHistory: [{ role: 'assistant', content }] });
+    expect(await screen.findByText('Guests')).toBeTruthy();
+    expect(screen.queryByText('Tables')).toBeNull();
+    expect(screen.queryByText('Seating')).toBeNull();
+    expect([...document.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'https://nupci.test/guide',
+      '/admin/guests',
+    ]);
+    expect(screen.getByText(/Script/)).toBeTruthy();
+  });
+});

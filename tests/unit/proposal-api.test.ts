@@ -6,6 +6,9 @@
 import { NextRequest } from 'next/server';
 
 jest.mock('@/lib/auth/middleware', () => ({ getCurrentUser: jest.fn() }));
+jest.mock('@/lib/db/prisma', () => ({
+  prisma: { weddingAdmin: { count: jest.fn() }, weddingPlanner: { count: jest.fn() }, plannerSubAccount: { count: jest.fn() } },
+}));
 jest.mock('@/lib/ai/proposals/service', () => ({
   confirmProposal: jest.fn(),
   rejectProposal: jest.fn(),
@@ -19,6 +22,7 @@ import { POST as confirm } from '@/app/(public)/api/nupcibot/proposals/[id]/conf
 import { POST as reject } from '@/app/(public)/api/nupcibot/proposals/[id]/reject/route';
 import { getCurrentUser } from '@/lib/auth/middleware';
 import { confirmProposal, getProposal, listPendingProposals, rejectProposal } from '@/lib/ai/proposals/service';
+import { prisma } from '@/lib/db/prisma';
 import type { DecisionResult, ProposalView } from '@/lib/ai/proposals/types';
 
 const mockUser = getCurrentUser as jest.Mock;
@@ -75,6 +79,8 @@ const expectNoServiceCall = () => {
 beforeEach(() => {
   jest.resetAllMocks();
   mockUser.mockResolvedValue(COUPLE);
+  (prisma.weddingAdmin.count as jest.Mock).mockResolvedValue(1);
+  (prisma.plannerSubAccount.count as jest.Mock).mockResolvedValue(1);
 });
 
 describe.each(ENDPOINTS)('%s', (_name, call) => {

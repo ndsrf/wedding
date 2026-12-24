@@ -21,6 +21,7 @@ const mockUser = getCurrentUser as jest.Mock;
 let plannerId: string;
 let weddingId: string;
 const adminId = `admin-${randomUUID()}`;
+const otherAdminId = `other-${randomUUID()}`;
 const conversationId = randomUUID();
 
 const couple = () => ({ id: adminId, role: 'wedding_admin', wedding_id: weddingId, planner_id: plannerId });
@@ -40,6 +41,17 @@ beforeAll(async () => {
       created_by: plannerId,
     },
   }));
+  // The API looks the session's account up again.
+  await prisma.weddingAdmin.createMany({
+    data: [adminId, otherAdminId].map((id) => ({
+      id,
+      email: `${id}@test.com`,
+      name: 'Ana',
+      auth_provider: 'GOOGLE' as const,
+      wedding_id: weddingId,
+      invited_by: plannerId,
+    })),
+  });
 });
 
 afterAll(async () => {
@@ -82,7 +94,7 @@ it('lists and confirms a proposal for its author only, exactly once', async () =
     );
 
   // Another member of the same wedding did not ask for it.
-  mockUser.mockResolvedValue({ ...couple(), id: `other-${randomUUID()}` });
+  mockUser.mockResolvedValue({ ...couple(), id: otherAdminId });
   expect(await listCards()).toEqual([]);
   expect((await post()).status).toBe(404);
   expect(await attending()).toBeNull();

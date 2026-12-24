@@ -319,7 +319,8 @@ async function executeTurn(params: TurnParams, sink: TurnSink = {}): Promise<Tur
     return finishWithFallback('error');
   } finally {
     // Also for a reply cut short, or disconnecting early would bypass the quota.
-    if (plannerId && answered) {
+    const leftAfterTools = toolCalls.length > 0 && sink.signal?.aborted;
+    if (plannerId && (answered || leftAfterTools)) {
       void recordResourceUsage({ plannerId, weddingId: weddingId ?? null, type: ResourceType.AI_STANDARD });
     }
     clearTimeout(timer);

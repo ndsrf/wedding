@@ -28,7 +28,7 @@ export async function withDecider(
   try {
     const user = await getCurrentUser();
     if (!user) return fail(401, API_ERROR_CODES.UNAUTHORIZED, 'Authentication required');
-    const decider = webDecider(user);
+    const decider = await webDecider(user);
     if (!decider) return fail(403, API_ERROR_CODES.FORBIDDEN, 'Planner or wedding admin role required');
     const language = request.nextUrl.searchParams.get('language') || user.preferred_language || 'EN';
     return await handle(decider, language);

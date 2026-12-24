@@ -43,6 +43,14 @@ export async function validateApiKey(key: string): Promise<ApiKeyContext | null>
   // Check expiry
   if (record.expires_at && record.expires_at < new Date()) return null;
 
+  // A disabled planner cannot sign in, so their key must not work either.
+  if (record.role === 'planner') {
+    const planner =
+      record.planner_id &&
+      (await prisma.weddingPlanner.findUnique({ where: { id: record.planner_id }, select: { enabled: true } }));
+    if (!planner || !planner.enabled) return null;
+  }
+
   // Update last_used_at (fire-and-forget)
   void prisma.weddingApiKey.update({
     where: { id: record.id },

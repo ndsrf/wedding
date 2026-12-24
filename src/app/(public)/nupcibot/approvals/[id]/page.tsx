@@ -24,7 +24,7 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
   const user = await getCurrentUser();
   if (!user) redirect(`/auth/signin?callbackUrl=${encodeURIComponent(`/nupcibot/approvals/${id}`)}`);
 
-  const decider = webDecider(user);
+  const decider = await webDecider(user);
   const proposal = decider && (await getProposal(decider, id));
   if (!proposal) notFound();
 

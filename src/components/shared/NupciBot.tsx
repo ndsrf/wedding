@@ -17,6 +17,9 @@ interface ParsedMessage {
   links: Array<{ path: string; label: string }>;
 }
 
+/** A page of this app. Browsers read "//host" and "/\\host" as another site. */
+const isInternalPath = (path: string) => /^\/(?![/\\])/.test(path);
+
 function parseMessageContent(raw: string): ParsedMessage {
   const marker = '[LINKS]';
   const markerIndex = raw.indexOf(marker);
@@ -33,7 +36,7 @@ function parseMessageContent(raw: string): ParsedMessage {
       if (pipeIndex === -1) return { path: line, label: line };
       return { path: line.slice(0, pipeIndex).trim(), label: line.slice(pipeIndex + 1).trim() };
     })
-    .filter(({ path }) => path.startsWith('/'));
+    .filter(({ path }) => isInternalPath(path));
 
   return { text, links };
 }
@@ -59,9 +62,11 @@ function parseReferences(raw: string): { body: string; references: Array<{ label
     .filter(Boolean)
     .map((line) => {
       const parts = line.split('|');
+      const url = parts[1]?.trim();
       return {
         label: parts[0].trim(),
-        url: parts[1]?.trim(),
+        // The model wrote it, possibly from a document: no "javascript:" and the like.
+        url: url && (/^https?:\/\//i.test(url) || isInternalPath(url)) ? url : undefined,
       };
     });
 

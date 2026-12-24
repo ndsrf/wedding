@@ -36,7 +36,7 @@ interface JsonRpcRequest {
 
 interface Session {
   controller: ReadableStreamDefaultController<Uint8Array>;
-  ctx: ApiKeyContext;
+  apiKey: string;
   pingInterval: ReturnType<typeof setInterval>;
 }
 
@@ -149,12 +149,15 @@ async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Pr
 
 // ── Auth helper ───────────────────────────────────────────────────────────────
 
-async function authenticate(request: NextRequest): Promise<ApiKeyContext | null> {
+function readApiKey(request: NextRequest): string | null {
   // Accept key from Authorization header OR ?api_key= query param
   const auth = request.headers.get('Authorization');
-  const rawKey = auth?.startsWith('Bearer ')
+  return auth?.startsWith('Bearer ')
     ? auth.slice(7)
-    : new URL(request.url).searchParams.get('api_key') ?? null;
+    : new URL(request.url).searchParams.get('api_key');
+}
+
+async function authenticate(rawKey: string | null): Promise<ApiKeyContext | null> {
   if (!rawKey) return null;
   return validateApiKey(rawKey);
 }
@@ -162,10 +165,11 @@ async function authenticate(request: NextRequest): Promise<ApiKeyContext | null>
 // ── GET — SSE stream or diagnostic ───────────────────────────────────────────
 
 export async function GET(request: NextRequest) {
-  const ctx = await authenticate(request);
+  const apiKey = readApiKey(request);
+  const ctx = await authenticate(apiKey);
   const accept = request.headers.get('Accept') ?? '';
 
-  if (!ctx) {
+  if (!apiKey || !ctx) {
     if (accept.includes('text/event-stream')) {
       return new NextResponse('Unauthorized', { status: 401 });
     }
@@ -192,7 +196,7 @@ export async function GET(request: NextRequest) {
           }
         }, 25_000);
 
-        sessions.set(sessionId, { controller, ctx, pingInterval });
+        sessions.set(sessionId, { controller, apiKey, pingInterval });
 
         // Send the endpoint URL — client will POST messages here
         controller.enqueue(sseChunk('endpoint', JSON.stringify(postUrl)));
@@ -250,7 +254,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const id = body.id ?? null;
 
   // ── SSE session mode ────────────────────────────────────────────────────────
-  // Session was authenticated at GET /mcp time — no need to re-check auth here.
+  // The session id stands in for the key, which is checked again on every
+  // message: a stream can stay open long after the key expired or was deleted.
   const sessionId = new URL(request.url).searchParams.get('sessionId');
   if (sessionId) {
     const session = sessions.get(sessionId);
@@ -261,9 +266,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    const sessionCtx = await authenticate(session.apiKey);
+    if (!sessionCtx) {
+      return NextResponse.json({ error: 'Invalid or expired API key' }, { status: 401 });
+    }
+
     // Dispatch and push response over the SSE stream
     try {
-      const result = await dispatch(body.method, body.params, session.ctx);
+      const result = await dispatch(body.method, body.params, sessionCtx);
       const message = JSON.stringify({ jsonrpc: '2.0', id, result });
       session.controller.enqueue(sseChunk('message', message));
     } catch (err: unknown) {
@@ -277,7 +287,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   // ── Stateless mode (curl testing, simple clients) ───────────────────────────
-  const ctx = await authenticate(request);
+  const ctx = await authenticate(readApiKey(request));
   if (!ctx) {
     return NextResponse.json(
       { jsonrpc: '2.0', id, error: { code: ERR.UNAUTHORIZED, message: 'Authorization: Bearer <api_key> required' } },

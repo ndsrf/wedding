@@ -7,6 +7,7 @@
  * Sends an email to the wedding planner on behalf of the admin.
  */
 
+import { errorClass } from '@/lib/ai/agent/tracing';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/middleware';
 import { prisma } from '@/lib/db/prisma';
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) {
-      console.error('[NUPCIBOT] Failed to send email to planner:', error);
+      console.error('[NUPCIBOT] Failed to send email to planner:', error.name);
       const response: APIResponse = {
         success: false,
         error: { code: API_ERROR_CODES.INTERNAL_ERROR, message: 'Failed to send email' },
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 403 });
     }
 
-    console.error('[NUPCIBOT] Message planner error:', error);
+    console.error('[NUPCIBOT] Message planner error:', errorClass(error));
     const response: APIResponse = {
       success: false,
       error: { code: API_ERROR_CODES.INTERNAL_ERROR, message: 'Failed to send message' },

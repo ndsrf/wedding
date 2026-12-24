@@ -2,9 +2,9 @@
  * Executors for the approval tools: how each proposal is checked and committed.
  *
  * Payloads hold resolved ids and the values the human saw in the preview. The
- * check compares those with the database under row locks, so a proposal is
- * never applied on top of data that changed since. Every write is scoped to the
- * proposal's tenant again, whatever the payload says.
+ * check compares those, names included, with the database under row locks, so a
+ * proposal is never applied on top of data that changed since. Every write is
+ * scoped to the proposal's tenant again, whatever the payload says.
  *
  * Lock order is family members, then table: the admin seating handler locks in
  * that order too (the member row, then the table through its foreign key).
@@ -34,13 +34,14 @@ function requirePlanner(scope: ExecutionScope): string {
 
 interface LockedMember {
   id: string;
+  name: string;
   attending: boolean | null;
   table_id: string | null;
 }
 
 async function lockMembers(tx: Prisma.TransactionClient, weddingId: string, familyId: string, ids: string[]) {
   const rows = await tx.$queryRaw<LockedMember[]>`
-    SELECT m."id", m."attending", m."table_id"
+    SELECT m."id", m."name", m."attending", m."table_id"
     FROM "family_members" m
     JOIN "families" f ON f."id" = m."family_id"
     WHERE m."id" = ANY(${ids}::text[]) AND f."id" = ${familyId} AND f."wedding_id" = ${weddingId}
@@ -76,7 +77,7 @@ const updateFamilyRsvp: ProposalExecutor<RsvpPayload> = {
     const current = await lockMembers(tx, requireWedding(scope), payload.familyId, payload.members.map((m) => m.id));
     const unchanged = payload.members.every((m) => {
       const row = current.get(m.id);
-      return row !== undefined && row.attending === m.expectedAttending;
+      return row !== undefined && row.name === m.name && row.attending === m.expectedAttending;
     });
     return unchanged ? { ok: true } : { ok: false, reason: 'rsvp_changed' };
   },
@@ -143,19 +144,22 @@ const assignFamilyToTable: ProposalExecutor<SeatingPayload> = {
 
   async check(tx, payload, scope) {
     const weddingId = requireWedding(scope);
-    const current = await lockMembers(tx, weddingId, payload.familyId, payload.members.map((m) => m.id));
-    const unchanged = payload.members.every((m) => {
-      const row = current.get(m.id);
-      return row !== undefined && row.attending === true && row.table_id === m.expectedTableId;
-    });
-    if (!unchanged) return { ok: false, reason: 'seating_changed' };
-
     // Seating anyone at this table needs a key-share lock on its row, so while
-    // it is held the occupancy counted below cannot grow.
+    // it is held the occupancy counted below cannot grow. Taken before the members:
+    // the seating page locks the table with its first guest, so the other order
+    // deadlocks with it.
     const [table] = await tx.$queryRaw<Array<{ number: number; capacity: number }>>`
       SELECT "number", "capacity" FROM "tables"
       WHERE "id" = ${payload.tableId} AND "wedding_id" = ${weddingId}
       FOR UPDATE`;
+    const current = await lockMembers(tx, weddingId, payload.familyId, payload.members.map((m) => m.id));
+    const unchanged = payload.members.every((m) => {
+      const row = current.get(m.id);
+      return (
+        row !== undefined && row.name === m.name && row.attending === true && row.table_id === m.expectedTableId
+      );
+    });
+    if (!unchanged) return { ok: false, reason: 'seating_changed' };
     if (!table || table.number !== payload.tableNumber) {
       return { ok: false, reason: 'table_changed' };
     }

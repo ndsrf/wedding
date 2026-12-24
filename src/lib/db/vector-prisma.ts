@@ -9,6 +9,7 @@
  */
 
 import { PrismaPg } from '@prisma/adapter-pg'
+import { logPrismaError } from './error-log'
 import { Pool } from 'pg'
 
 /**
@@ -22,6 +23,7 @@ export interface VectorPrismaClient {
   $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T>
   $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T[]>
   $disconnect(): Promise<void>
+  $on(event: 'error', listener: (event: { message: string }) => void): void
   documentChunk: {
     deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>
   }
@@ -60,10 +62,12 @@ function createVectorClient(): VectorPrismaClient | null {
 
   const adapter = new PrismaPg(pool as unknown as ConstructorParameters<typeof PrismaPg>[0])
 
-  return new PrismaClient({
-    adapter,
-    log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
-  })
+  if (process.env.NODE_ENV === 'development') {
+    return new PrismaClient({ adapter, log: ['query', 'error', 'warn'] })
+  }
+  const client = new PrismaClient({ adapter, log: [{ emit: 'event', level: 'error' }] })
+  client.$on('error', logPrismaError)
+  return client
 }
 
 // Singleton: reuse global instance in dev to prevent multiple clients on hot reload

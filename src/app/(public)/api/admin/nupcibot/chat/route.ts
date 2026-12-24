@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/middleware';
 import { generateNupciBotReply } from '@/lib/ai/nupcibot';
 import { streamRagChat } from '@/lib/ai/rag-chat';
-import { parseConversationId, parseHistory } from '@/lib/ai/agent/chat-input';
+import { MAX_MESSAGE_LENGTH, parseConversationId, parseHistory } from '@/lib/ai/agent/chat-input';
 import { isVectorEnabled } from '@/lib/db/vector-prisma';
 import { handleCoupleSongRequest } from '@/lib/ai/song-assistant';
 import { prisma } from '@/lib/db/prisma';
@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 400 });
     }
 
+    const userMessage = message.trim().slice(0, MAX_MESSAGE_LENGTH);
     const cappedHistory = parseHistory(history);
 
     // Give the couple the same song-request shortcut guests get over
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest) {
       try {
         const wedding = await prisma.wedding.findUnique({ where: { id: user.wedding_id } });
         if (wedding) {
-          const songResult = await handleCoupleSongRequest({ wedding, message: message.trim(), history: cappedHistory, language });
+          const songResult = await handleCoupleSongRequest({ wedding, message: userMessage, history: cappedHistory, language });
           if (songResult) {
             const response: APIResponse<{ reply: string }> = { success: true, data: { reply: songResult.replyText } };
             return NextResponse.json(response, { status: 200 });
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest) {
     if (isVectorEnabled()) {
       console.log(`[NUPCIBOT] Starting RAG chat stream for user ${user.id} (wedding: ${user.wedding_id})`);
       return streamRagChat({
-        userMessage: message.trim(),
+        userMessage,
         history: cappedHistory,
         language,
         userName,
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
 
     // Fallback: non-streaming JSON response
     const reply = await generateNupciBotReply(
-      message.trim(),
+      userMessage,
       cappedHistory,
       language,
       userName,
