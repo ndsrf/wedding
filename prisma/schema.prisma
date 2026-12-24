@@ -69,6 +69,7 @@ model WeddingPlanner {
   sub_accounts        PlannerSubAccount[]
   alert_rules         AlertRule[]
   resource_usages     ResourceUsage[]
+  agent_action_proposals AgentActionProposal[]
 
   @@index([enabled])
   @@map("wedding_planners")
@@ -303,6 +304,7 @@ model Wedding {
   wedding_day_invitation_template InvitationTemplate? @relation("WeddingDayInvitationTemplate", fields: [wedding_day_invitation_template_id], references: [id])
   main_event_location             Location?          @relation("MainEventLocation", fields: [main_event_location_id], references: [id], onDelete: SetNull)
   resource_usages                 ResourceUsage[]
+  agent_action_proposals          AgentActionProposal[]
 
   @@index([planner_id])
   @@index([theme_id])
@@ -1696,6 +1698,51 @@ model WeddingApiKey {
   expires_at   DateTime?
 
   @@map("wedding_api_keys")
+}
+
+// -----------------------------------------------------------------------------
+// AGENT ACTION PROPOSALS — writes proposed by NupciBot, awaiting human approval
+// -----------------------------------------------------------------------------
+
+enum AgentProposalStatus {
+  PENDING
+  EXECUTED
+  REJECTED
+  EXPIRED
+  STALE
+  FAILED
+}
+
+model AgentActionProposal {
+  id              String              @id @default(uuid())
+  status          AgentProposalStatus @default(PENDING)
+  tool_name       String
+  tool_version    Int
+  planner_id      String? // Set for planner-wide tools
+  wedding_id      String? // Set for wedding-scoped tools
+  actor_id        String // Session user id, WeddingAdmin id, or "apikey:<id>"
+  actor_role      String // "wedding_admin" or "planner"
+  channel         String // "web", "whatsapp" or "mcp"
+  conversation_id String?
+  payload         Json? // Erased with preview, result and code_hash after 90 days
+  preview         Json?
+  result          Json?
+  code_hash       String?
+  code_attempts   Int                 @default(0)
+  trace_id        String?
+  created_at      DateTime            @default(now())
+  expires_at      DateTime
+  decided_at      DateTime?
+  decided_by      String?
+  planner         WeddingPlanner?     @relation(fields: [planner_id], references: [id], onDelete: Cascade)
+  wedding         Wedding?            @relation(fields: [wedding_id], references: [id], onDelete: Cascade)
+
+  @@index([actor_id, status])
+  @@index([wedding_id, status])
+  @@index([planner_id, status])
+  @@index([status, expires_at])
+  @@index([created_at])
+  @@map("agent_action_proposals")
 }
 
 // -----------------------------------------------------------------------------

@@ -15,11 +15,11 @@ jest.mock('@/lib/db/prisma', () => ({
     quote: { findMany: jest.fn(), findFirst: jest.fn() },
     contract: { findMany: jest.fn() },
     invoice: { findMany: jest.fn(), findFirst: jest.fn() },
+    agentActionProposal: { create: jest.fn() },
   },
 }));
 jest.mock('@/lib/auth/middleware', () => ({ requireRole: jest.fn() }));
 jest.mock('@/lib/auth/api-key', () => ({ validateApiKey: jest.fn() }));
-jest.mock('@/lib/invoices/service', () => ({ recordInvoicePayment: jest.fn() }));
 jest.mock('@/lib/db/vector-prisma', () => ({ isVectorEnabled: () => true }));
 jest.mock('@/lib/ai/nupcibot', () => ({ generateNupciBotReply: jest.fn() }));
 jest.mock('@/lib/ai/rag-chat', () => ({ streamRagChat: jest.fn() }));
@@ -32,7 +32,6 @@ import { PATCH as patchMe } from '@/app/(public)/api/admin/me/route';
 import { requireRole } from '@/lib/auth/middleware';
 import { validateApiKey } from '@/lib/auth/api-key';
 import { streamRagChat } from '@/lib/ai/rag-chat';
-import { recordInvoicePayment } from '@/lib/invoices/service';
 import { prisma } from '@/lib/db/prisma';
 
 const mockRequireRole = requireRole as jest.Mock;
@@ -113,17 +112,16 @@ describe('planner-wide tools via /api/mcp', () => {
     ['get_quote_detail', { quoteId: 'q1' }],
     ['list_contracts', {}],
     ['list_invoices', {}],
-    ['record_invoice_payment', { invoiceId: 'i1', amount: 10, paymentDate: '2026-01-01', confirm: true }],
+    ['record_invoice_payment', { invoiceId: 'i1', amount: 10, paymentDate: '2026-01-01' }],
   ];
 
   it.each(PLANNER_TOOLS)("refuses %s for a couple's key even though it carries planner_id", async (tool, args) => {
     mockValidateApiKey.mockResolvedValue({ role: 'wedding_admin', wedding_id: 'wedding-1', planner_id: 'planner-1' });
     const res = await mcpDispatch(request({ tool, args }));
     expect(await res.json()).toEqual({ error: 'No planner context available' });
-    for (const model of [prisma.wedding, prisma.quote, prisma.contract, prisma.invoice]) {
+    for (const model of [prisma.wedding, prisma.quote, prisma.contract, prisma.invoice, prisma.agentActionProposal]) {
       for (const fn of Object.values(model)) expect(fn).not.toHaveBeenCalled();
     }
-    expect(recordInvoicePayment).not.toHaveBeenCalled();
   });
 
   it('still serves a planner key', async () => {
