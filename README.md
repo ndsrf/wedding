@@ -1232,6 +1232,42 @@ The AI responds **in the guest's preferred language** (ES, EN, FR, IT, DE) and a
 - [WhatsApp Message Templates](https://www.twilio.com/docs/whatsapp/tutorial/send-whatsapp-notification-messages-templates)
 - [Meta WhatsApp Business Policy](https://www.whatsapp.com/legal/business-policy/)
 
+### NupciBot Evals — `OPENAI_EVALS_API_KEY`
+
+NupciBot's live evals run test conversations against the real OpenAI model and check which tools it calls. They use their own API key, `OPENAI_EVALS_API_KEY`, so test usage is billed, capped and revoked separately from the production `OPENAI_API_KEY`.
+
+The app never reads this key, so don't add it to Vercel, Docker or any production environment. The evals that run on pull requests use a scripted model and need no key.
+
+> **Status**: the eval suite is being built (Phase 3 of [the NupciBot upgrade](docs/specs/nupcibot-agentic-upgrade.md)). You can add the key now; nothing uses it until then.
+
+#### 1. Create the key in OpenAI
+
+1. In the [OpenAI dashboard](https://platform.openai.com/), create a separate project, for example `nupci-evals`.
+2. Set a monthly budget for that project. Check whether it is a hard limit or only sends alerts.
+3. Create an API key inside that project and copy it. OpenAI shows it only once.
+
+#### 2. Add it to GitHub
+
+In the browser:
+
+1. Open the repository on GitHub and go to **Settings → Secrets and variables → Actions**. You need admin access to the repository.
+2. On the **Secrets** tab, click **New repository secret**. Don't use the **Variables** tab: variables are not encrypted.
+3. Enter `OPENAI_EVALS_API_KEY` as the name, paste the key as the value, and click **Add secret**.
+
+Or with the GitHub CLI, which prompts for the value so the key stays out of your shell history:
+
+```bash
+gh secret set OPENAI_EVALS_API_KEY --repo ndsrf/wedding
+```
+
+GitHub doesn't pass secrets to workflows triggered by pull requests from forks, so those can't use the key.
+
+#### 3. Rotate or revoke it
+
+Create a new key in the same OpenAI project, update the GitHub secret with it, then delete the old key in OpenAI. If a key is ever committed or shared, delete it in OpenAI first.
+
+---
+
 ### Vector Database — AI Document Search (RAG)
 
 The app supports semantic search over uploaded wedding documents (contracts, ways-of-working guides, system manuals) using [pgvector](https://github.com/pgvector/pgvector) on [Neon](https://neon.tech). This powers the Nupcibot AI assistant with context-aware answers grounded in real documents.
