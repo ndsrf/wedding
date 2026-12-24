@@ -61,9 +61,11 @@ Who may decide: same tenant and an allowed role always; for `web` and `whatsapp`
 Statuses: `PENDING`, `EXECUTED`, `REJECTED`, `EXPIRED`, `STALE`, `FAILED`. Repeating a confirmation of an executed proposal returns the stored result.
 
 ## Phases
+All phases are implemented.
+
 | Phase | Scope |
 |---|---|
-| 0 | Access fixes (done) |
+| 0 | Access fixes |
 | 1a | OTel wiring, exporter fix, redacted spans, log cleanup |
 | 1b | Registry, runner, validation everywhere, time/step/token budgets, WhatsApp quota |
 | 2a | Proposal table, service, executors, expiry and retention job; approval tools create proposals |
@@ -71,3 +73,9 @@ Statuses: `PENDING`, `EXECUTED`, `REJECTED`, `EXPIRED`, `STALE`, `FAILED`. Repea
 | 2c | WhatsApp codes, duplicate-message protection, MCP approval links |
 | 3a | Eval harness and 20 cases with a scripted model, in CI |
 | 3b | Live nightly evals with thresholds |
+
+## Known limits
+- `add_reminder` and songs write without approval, with no cap per turn. The evals record this as a known gap.
+- An approval tool that finishes just after a turn times out can leave a proposal the user was not told about. It changes nothing and expires.
+- WhatsApp messages are handled at most once. After a crash the sender is asked to check and resend, never replayed.
+- A couple's API keys have no owner, so removing an admin does not revoke them.
