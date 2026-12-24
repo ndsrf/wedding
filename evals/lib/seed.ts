@@ -224,7 +224,7 @@ async function fillWorld(plannerA: string, plannerB: string, fixture: { tastingN
   };
 
   const families: FamilySeed[] = [
-    // Two families match "García", and accents matter.
+    // Two families match "García".
     { key: 'garciaLopez', name: 'García López', members: [{ name: 'Rosa García' }, { name: 'Manuel López' }] },
     { key: 'garciaRuiz', name: 'García Ruiz', members: [{ name: 'Elena García' }, { name: 'Pablo Ruiz' }] },
     {

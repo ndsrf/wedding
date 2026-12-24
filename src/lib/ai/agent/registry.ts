@@ -51,7 +51,8 @@ const PLANNER_ONLY: readonly AgentRole[] = ['planner'];
 // reused across every family-scoped tool so the matching behavior (and how
 // to recover from an ambiguous match) reads identically everywhere.
 const FAMILY_NAME_DESC =
-  'Matching is a case-insensitive substring match (e.g. "smith" matches "The Smith Family"), so it may match more than one family.';
+  'Matching is a substring match that ignores case and accents (e.g. "smith" matches "The Smith Family", "garcia" ' +
+  'matches "García"), so it may match more than one family.';
 const FAMILY_ID_DESC =
   'Exact family id to target, bypassing the fuzzy familyName search entirely. ' +
   'Only use this after a previous call to this or another family-scoped tool returned status "ambiguous" — ' +
@@ -203,7 +204,10 @@ export const TOOLS: readonly RegisteredTool[] = [
       memberUpdates: z
         .array(
           z.strictObject({
-            memberName: text(200).describe('The exact name of the individual family member, as stored in the guest list.'),
+            memberName: text(200).describe(
+              'The name of the individual family member. Case and accents are ignored, and a first name or other ' +
+              'whole word of the name is enough if only one member has it.',
+            ),
             attending: z.boolean().describe('Whether this specific member is attending (true) or not (false).'),
           }),
         )

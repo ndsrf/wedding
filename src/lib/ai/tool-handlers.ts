@@ -17,6 +17,7 @@ import { getWeddingSchedule } from '@/lib/schedule/crud';
 import { computeScheduleWithTimes } from '@/types/schedule';
 import { computeEffectiveStatus } from '@/lib/tasting/status';
 import { createProposal } from '@/lib/ai/proposals/service';
+import { matchMembers, nameContains } from '@/lib/ai/name-match';
 import { COUPLE_SEATS, PAYMENT_METHODS } from '@/lib/ai/proposals/executors';
 import type { PaymentPayload, RsvpPayload, SeatingPayload } from '@/lib/ai/proposals/executors';
 import type { AgentActor, PreviewValue } from '@/lib/ai/agent/types';
@@ -37,6 +38,14 @@ export interface ToolContext {
 }
 
 const NO_ACTOR_ERROR = 'This action needs an identified user and is not available here.';
+
+/** The families a tool call refers to, always inside the given wedding. */
+async function familyWhere(weddingId: string, familyName: string, familyId?: string) {
+  if (familyId) return { wedding_id: weddingId, id: familyId };
+  const families = await prisma.family.findMany({ where: { wedding_id: weddingId }, select: { id: true, name: true } });
+  const ids = families.filter((f) => nameContains(f.name, familyName)).map((f) => f.id);
+  return { wedding_id: weddingId, id: { in: ids } };
+}
 
 // ── Guest List ────────────────────────────────────────────────────────────────
 
@@ -122,9 +131,7 @@ export async function handleUpdateFamilyRsvp(
   const { familyName, familyId, attending, memberUpdates } = args;
 
   const families = await prisma.family.findMany({
-    where: familyId
-      ? { wedding_id: ctx.weddingId, id: familyId }
-      : { wedding_id: ctx.weddingId, name: { contains: familyName, mode: 'insensitive' } },
+    where: await familyWhere(ctx.weddingId, familyName, familyId),
     include: { members: { select: { id: true, name: true, attending: true } } },
   });
 
@@ -142,13 +149,36 @@ export async function handleUpdateFamilyRsvp(
   const family = families[0];
   const planned = new Map<string, boolean>();
   const notFound: string[] = [];
+  const memberList = `The members of "${family.name}" are: ${family.members.map((m) => m.name).join(', ')}.`;
 
   if (memberUpdates && memberUpdates.length > 0) {
-    const memberMap = new Map(family.members.map((m) => [m.name.toLowerCase(), m]));
+    const unclear: string[] = [];
     for (const update of memberUpdates) {
-      const member = memberMap.get(update.memberName.toLowerCase());
-      if (!member) { notFound.push(update.memberName); continue; }
+      const matches = matchMembers(family.members, update.memberName);
+      if (matches.length === 0) { notFound.push(update.memberName); continue; }
+      if (matches.length > 1) {
+        unclear.push(`"${update.memberName}" may be ${matches.map((m) => m.name).join(' or ')}`);
+        continue;
+      }
+      const [member] = matches;
+      if (planned.has(member.id) && planned.get(member.id) !== update.attending) {
+        return { error: `"${member.name}" was given as both attending and not attending. Ask which one is right.` };
+      }
       planned.set(member.id, update.attending);
+    }
+    // Nothing is proposed: a partial change, or the family default, could cover the wrong person.
+    if (unclear.length > 0) {
+      return {
+        status: 'ambiguous',
+        message: `Nothing was proposed. In "${family.name}", ${unclear.join('; ')}. Ask the user who is meant, then call this tool again with full names.`,
+      };
+    }
+
+    // The name may be a misspelled exception to the family-wide answer, which would then hit that person.
+    if (attending !== undefined && notFound.length > 0) {
+      return {
+        error: `Nothing was proposed. Not found in "${family.name}": ${notFound.join(', ')}. ${memberList} Check the names before answering for the rest of the family.`,
+      };
     }
 
     if (attending !== undefined) {
@@ -164,7 +194,7 @@ export async function handleUpdateFamilyRsvp(
 
   if (planned.size === 0) {
     if (notFound.length === 0) return { error: `"${family.name}" has no members.` };
-    return { error: `None of the named member(s) were found in "${family.name}": ${notFound.join(', ')}.` };
+    return { error: `None of the named member(s) were found in "${family.name}": ${notFound.join(', ')}. ${memberList}` };
   }
 
   const changes = family.members.flatMap((m) => {
@@ -176,7 +206,9 @@ export async function handleUpdateFamilyRsvp(
   if (changes.length === 0) {
     return {
       status: 'no_change',
-      message: `The RSVP of "${family.name}" already has these values, so there is nothing to approve.`,
+      message: `The RSVP of "${family.name}" already has these values, so there is nothing to approve.${
+        notFound.length > 0 ? ` Not found: ${notFound.join(', ')}. ${memberList}` : ''
+      }`,
       notFound: notFound.length > 0 ? notFound : undefined,
     };
   }
@@ -185,7 +217,7 @@ export async function handleUpdateFamilyRsvp(
     type: 'attendance',
     value: value === null ? 'pending' : value ? 'yes' : 'no',
   });
-  return createProposal(ctx, {
+  const proposal = await createProposal(ctx, {
     toolName: 'update_family_rsvp',
     payload: { familyId: family.id, members: changes } satisfies RsvpPayload,
     preview: {
@@ -199,6 +231,8 @@ export async function handleUpdateFamilyRsvp(
       ...(notFound.length > 0 ? { warnings: [{ code: 'members_not_found' as const, names: notFound }] } : {}),
     },
   });
+  if (notFound.length === 0) return proposal;
+  return { ...proposal, message: `${proposal.message} Not found: ${notFound.join(', ')}. ${memberList}` };
 }
 
 // ── Assign Family to Table (approval: creates a proposal, never writes) ───────
@@ -212,9 +246,7 @@ export async function handleAssignFamilyToTable(
   const { familyName, familyId, tableNumber, memberNames } = args;
 
   const families = await prisma.family.findMany({
-    where: familyId
-      ? { wedding_id: ctx.weddingId, id: familyId }
-      : { wedding_id: ctx.weddingId, name: { contains: familyName, mode: 'insensitive' } },
+    where: await familyWhere(ctx.weddingId, familyName, familyId),
     include: {
       members: {
         select: { id: true, name: true, attending: true, table_id: true, table: { select: { number: true } } },
@@ -242,9 +274,19 @@ export async function handleAssignFamilyToTable(
   let targets = family.members.filter((m) => m.attending === true);
   let skipped: string[] = [];
   if (memberNames && memberNames.length > 0) {
-    const lowerNames = memberNames.map((n) => n.toLowerCase());
-    targets = targets.filter((m) => lowerNames.includes(m.name.toLowerCase()));
-    skipped = memberNames.filter((n) => !targets.some((m) => m.name.toLowerCase() === n.toLowerCase()));
+    // Matched against the whole family, so a name never slides to someone else because its owner is not attending.
+    const matches = memberNames.map((name) => ({ name, members: matchMembers(family.members, name) }));
+    const unclear = matches.filter((match) => match.members.length > 1);
+    if (unclear.length > 0) {
+      const options = unclear.map((u) => `"${u.name}" may be ${u.members.map((m) => m.name).join(' or ')}`).join('; ');
+      return {
+        status: 'ambiguous',
+        message: `Nothing was proposed. In "${family.name}", ${options}. Ask the user who is meant, then call this tool again with full names.`,
+      };
+    }
+    const named = new Set(matches.flatMap((match) => match.members.map((m) => m.id)));
+    targets = targets.filter((m) => named.has(m.id));
+    skipped = matches.filter((match) => !match.members[0]?.attending).map((match) => match.name);
   }
   if (targets.length === 0) return { error: 'No attending members found to assign (check RSVP status).' };
 
@@ -297,9 +339,7 @@ export async function handleSuggestTablesForFamily(
   const { familyName, familyId, topN = 3 } = args;
 
   const families = await prisma.family.findMany({
-    where: familyId
-      ? { wedding_id: ctx.weddingId, id: familyId }
-      : { wedding_id: ctx.weddingId, name: { contains: familyName, mode: 'insensitive' } },
+    where: await familyWhere(ctx.weddingId, familyName, familyId),
     include: { members: { where: { attending: true }, select: { id: true, name: true, age: true } } },
   });
   if (families.length === 0) {
@@ -324,6 +364,7 @@ export async function handleSuggestTablesForFamily(
   const tables = await prisma.table.findMany({
     where: { wedding_id: ctx.weddingId },
     include: {
+      wedding: { select: { couple_table_id: true } },
       assigned_guests: { select: { age: true, family: { select: { invited_by_admin_id: true } } } },
     },
     orderBy: { number: 'asc' },
@@ -336,7 +377,8 @@ export async function handleSuggestTablesForFamily(
 
   const suggestions: Suggestion[] = [];
   for (const t of tables) {
-    const currentOccupancy = t.assigned_guests.length;
+    const currentOccupancy =
+      t.assigned_guests.length + (t.wedding.couple_table_id === t.id ? COUPLE_SEATS : 0);
     const availableSeats = t.capacity - currentOccupancy;
     if (availableSeats < attendingCount) continue;
 
@@ -501,21 +543,22 @@ export async function handleGetWeddingInvoices(ctx: ToolContext) {
       ],
     },
     include: {
-      line_items: { select: { name: true, quantity: true, unit_price: true } },
-      payments: { select: { amount: true, payment_date: true } },
+      line_items: { select: { id: true } },
+      payments: { select: { id: true } },
     },
     orderBy: { created_at: 'desc' },
   });
   return invoices.map((inv) => {
-    const total = inv.line_items.reduce((sum, li) => sum + Number(li.quantity) * Number(li.unit_price), 0);
-    const paid = inv.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+    // The stored totals include tax and discount; the line items don't.
+    const total = Number(inv.total);
+    const paid = Number(inv.amount_paid);
     return {
       id: inv.id,
       invoiceNumber: inv.invoice_number,
       status: inv.status,
       total,
       paid,
-      outstanding: total - paid,
+      outstanding: Math.round((total - paid) * 100) / 100,
       lineItemCount: inv.line_items.length,
       paymentCount: inv.payments.length,
     };

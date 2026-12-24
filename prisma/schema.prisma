@@ -1653,7 +1653,7 @@ model TastingScore {
   id             String             @id @default(uuid())
   participant_id String
   dish_id        String
-  score          Int                // 1-5
+  score          Int                // 1-10
   notes          String?            @db.Text
   image_url      String?
   created_at     DateTime           @default(now())
