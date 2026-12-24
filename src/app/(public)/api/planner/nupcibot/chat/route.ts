@@ -2,7 +2,8 @@
  * NupciBot Chat API Route (Planner)
  *
  * POST /api/planner/nupcibot/chat
- * Body: { message: string, history: ChatMessage[], language?: string, userName?: string }
+ * Body: { message: string, history: ChatMessage[], language?: string, userName?: string,
+ *         weddingId?: string, conversationId?: string }
  *
  * When VECTOR_DATABASE_URL is set: returns a Vercel AI SDK data stream (text/event-stream).
  * Fallback: returns { success: true, data: { reply: string } } JSON.
@@ -11,7 +12,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/middleware';
 import { verifyWeddingAccess } from '@/lib/checklist/access';
-import { generateNupciBotReply, type ChatMessage } from '@/lib/ai/nupcibot';
+import { generateNupciBotReply } from '@/lib/ai/nupcibot';
+import { parseConversationId, parseHistory } from '@/lib/ai/agent/chat-input';
 import { streamRagChat } from '@/lib/ai/rag-chat';
 import { isVectorEnabled } from '@/lib/db/vector-prisma';
 import type { APIResponse } from '@/types/api';
@@ -22,12 +24,13 @@ export async function POST(request: NextRequest) {
     const user = await requireRole('planner');
 
     const body = await request.json();
-    const { message, history = [], language = 'EN', userName, weddingId: requestedWeddingId } = body as {
+    const { message, history, language = 'EN', userName, weddingId: requestedWeddingId, conversationId } = body as {
       message: string;
-      history: ChatMessage[];
+      history?: unknown;
       language?: string;
       userName?: string;
       weddingId?: unknown;
+      conversationId?: unknown;
     };
 
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
@@ -52,25 +55,25 @@ export async function POST(request: NextRequest) {
       weddingId = requestedWeddingId;
     }
 
-    // Cap history at last 20 messages
-    const cappedHistory = history.slice(-20);
+    const chatHistory = parseHistory(history);
 
     if (isVectorEnabled()) {
       return streamRagChat({
         userMessage: message.trim(),
-        history: cappedHistory,
+        history: chatHistory,
         language,
         userName,
         plannerId: user.planner_id,
         weddingId,
         role: 'planner',
+        actor: { id: user.id, channel: 'web', conversationId: parseConversationId(conversationId) },
       });
     }
 
     // Fallback: non-streaming JSON response
     const reply = await generateNupciBotReply(
       message.trim(),
-      cappedHistory,
+      chatHistory,
       language,
       userName,
       weddingId,

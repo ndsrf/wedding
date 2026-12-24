@@ -31,7 +31,7 @@ import { generateUniqueFilename } from '@/lib/storage';
 import { saveWeddingPhoto } from '@/lib/photos/save-wedding-photo';
 import { t as translate } from '@/lib/i18n/server';
 import type { Language } from '@/lib/i18n/config';
-import { errorClass, withTurnSpan } from '@/lib/ai/agent/tracing';
+import { errorClass } from '@/lib/ai/agent/tracing';
 
 export const runtime = 'nodejs';
 
@@ -190,6 +190,7 @@ async function formatNupcibotReplyForWhatsApp(reply: string, language: string): 
 // ============================================================================
 
 export async function POST(request: NextRequest) {
+  const receivedAt = Date.now();
   try {
     // --- Parse form data -------------------------------------------------
     const formData = await request.formData();
@@ -256,63 +257,54 @@ export async function POST(request: NextRequest) {
 
         const language = String(matchingAdmin.wedding?.default_language ?? 'EN');
 
-        const turn = {
-          channel: 'whatsapp' as const,
-          role: 'wedding_admin' as const,
-          language,
-          weddingId: matchingAdmin.wedding_id,
-          plannerId: matchingAdmin.wedding?.planner_id,
-          conversationId: matchingAdmin.id,
-        };
-        const nupcibotReply = await withTurnSpan(turn, async () => {
-          // Admin WhatsApp messages aren't logged as TrackingEvent (that model
-          // requires a family_id, which an admin message doesn't have), so
-          // reconstruct short-lived history from Redis instead — without it,
-          // a clarifying "which song?" and the guest's next message ("Bohemian
-          // Rhapsody by Queen") would look like two disconnected messages.
-          const chatHistory = await getAdminWhatsappHistory(matchingAdmin.id);
+        // Admin WhatsApp messages aren't logged as TrackingEvent (that model
+        // requires a family_id, which an admin message doesn't have), so
+        // reconstruct short-lived history from Redis instead — without it,
+        // a clarifying "which song?" and the guest's next message ("Bohemian
+        // Rhapsody by Queen") would look like two disconnected messages.
+        const chatHistory = await getAdminWhatsappHistory(matchingAdmin.id);
 
-          // Give the couple's own song requests the same shortcut guests get
-          // (see handleSongRequest below) — if this message looks like a song
-          // suggestion, handle it directly and skip NupciBot for this turn.
-          let nupcibotReply: string | null = null;
-          if (matchingAdmin.wedding) {
-            try {
-              const songResult = await handleCoupleSongRequest({
-                wedding: matchingAdmin.wedding,
-                message: body,
-                history: chatHistory,
-                language,
-              });
-              nupcibotReply = songResult?.replyText ?? null;
-            } catch (err) {
-              console.error('[TWILIO_INBOUND] Couple song assistant failed, falling back to NupciBot:', errorClass(err));
-            }
+        // Give the couple's own song requests the same shortcut guests get
+        // (see handleSongRequest below) — if this message looks like a song
+        // suggestion, handle it directly and skip NupciBot for this turn.
+        let nupcibotReply: string | null = null;
+        if (matchingAdmin.wedding) {
+          try {
+            const songResult = await handleCoupleSongRequest({
+              wedding: matchingAdmin.wedding,
+              message: body,
+              history: chatHistory,
+              language,
+            });
+            nupcibotReply = songResult?.replyText ?? null;
+          } catch (err) {
+            console.error('[TWILIO_INBOUND] Couple song assistant failed, falling back to NupciBot:', errorClass(err));
           }
+        }
 
-          if (!nupcibotReply) {
-            if (isVectorEnabled()) {
-              nupcibotReply = await generateRagReply({
-                userMessage: body,
-                history: chatHistory,
-                language,
-                userName: matchingAdmin.name,
-                weddingId: matchingAdmin.wedding_id,
-                role: 'wedding_admin',
-              });
-            } else {
-              nupcibotReply = await generateNupciBotReply(
-                body,
-                chatHistory,
-                language,
-                matchingAdmin.name,
-                matchingAdmin.wedding_id,
-              );
-            }
+        if (!nupcibotReply) {
+          if (isVectorEnabled()) {
+            nupcibotReply = await generateRagReply({
+              userMessage: body,
+              history: chatHistory,
+              language,
+              userName: matchingAdmin.name,
+              weddingId: matchingAdmin.wedding_id,
+              plannerId: matchingAdmin.wedding?.planner_id,
+              role: 'wedding_admin',
+              actor: { id: matchingAdmin.id, channel: 'whatsapp' },
+              startedAt: receivedAt,
+            });
+          } else {
+            nupcibotReply = await generateNupciBotReply(
+              body,
+              chatHistory,
+              language,
+              matchingAdmin.name,
+              matchingAdmin.wedding_id,
+            );
           }
-
-          return nupcibotReply;
-        });
+        }
 
         if (!nupcibotReply) {
           console.warn('[TWILIO_INBOUND] NupciBot returned no reply for admin', matchingAdmin.id);

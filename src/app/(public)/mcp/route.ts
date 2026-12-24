@@ -19,8 +19,9 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { validateApiKey, type ApiKeyContext } from '@/lib/auth/api-key';
-import { buildTools } from '@/lib/ai/tools';
-import { getToolDefs } from '@/lib/ai/mcp-tool-defs';
+import { executeTool } from '@/lib/ai/agent/registry';
+import { errorClass } from '@/lib/ai/agent/tracing';
+import { apiKeyToolContext, getToolDefs } from '@/lib/ai/mcp-tool-defs';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -91,32 +92,6 @@ Due dates can be absolute (YYYY-MM-DD) or relative (WEDDING_DATE±days).
 Invoices link to the wedding via quotes or contracts. Providers can be assigned with agreed amounts and payment tracking.
 `.trim();
 
-// ── Tool execution ────────────────────────────────────────────────────────────
-
-async function executeTool(
-  name: string,
-  args: Record<string, unknown>,
-  ctx: ApiKeyContext,
-): Promise<unknown> {
-  const tools = buildTools({
-    weddingId: ctx.wedding_id,
-    plannerId: ctx.planner_id,
-    role: ctx.role,
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tool = (tools as any)[name];
-  if (!tool?.execute) {
-    throw { code: ERR.NOT_FOUND, message: `Unknown tool: ${name}` };
-  }
-
-  return tool.execute(args ?? {}, {
-    toolCallId: 'remote-mcp',
-    messages: [],
-    abortSignal: new AbortController().signal,
-  });
-}
-
 // ── JSON-RPC dispatcher ───────────────────────────────────────────────────────
 
 async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Promise<unknown> {
@@ -135,18 +110,16 @@ async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Pr
       return { tools: getToolDefs(ctx) };
 
     case 'tools/call': {
-      const { name, arguments: toolArgs = {} } = params as { name: string; arguments?: Record<string, unknown> };
-      if (!name) throw { code: ERR.INVALID_PARAMS, message: 'tools/call requires params.name' };
-      try {
-        const result = await executeTool(name, toolArgs as Record<string, unknown>, ctx);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message
-          : typeof err === 'object' && err !== null && 'message' in err
-            ? String((err as { message: unknown }).message)
-            : 'Tool execution failed';
-        return { content: [{ type: 'text', text: msg }], isError: true };
+      const { name, arguments: toolArgs } = (params ?? {}) as { name?: unknown; arguments?: unknown };
+      if (!name || typeof name !== 'string') throw { code: ERR.INVALID_PARAMS, message: 'tools/call requires params.name' };
+      const { outcome, output } = await executeTool(name, apiKeyToolContext(ctx), toolArgs);
+      if (outcome === 'ok' || outcome === 'pending_approval' || outcome === 'tool_error') {
+        return {
+          content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
+          ...(outcome === 'tool_error' && { isError: true }),
+        };
       }
+      return { content: [{ type: 'text', text: (output as { error: string }).error }], isError: true };
     }
 
     case 'resources/list':
@@ -160,7 +133,7 @@ async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Pr
       };
 
     case 'resources/read': {
-      const { uri } = params as { uri: string };
+      const { uri } = (params ?? {}) as { uri?: string };
       if (uri !== PLATFORM_DOCS_URI) throw { code: ERR.INVALID_PARAMS, message: `Unknown resource: ${uri}` };
       return { contents: [{ uri: PLATFORM_DOCS_URI, mimeType: 'text/markdown', text: PLATFORM_DOCS }] };
     }
@@ -317,7 +290,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const isRpcError = typeof err === 'object' && err !== null && 'code' in err && 'message' in err;
     const code = isRpcError ? Number((err as { code: number }).code) : ERR.INTERNAL;
     const message = isRpcError ? String((err as { message: string }).message) : 'Internal error';
-    console.error('[MCP] dispatch error:', err);
+    if (!isRpcError) console.error(`[MCP] dispatch error: ${errorClass(err)}`);
     return NextResponse.json({ jsonrpc: '2.0', id, error: { code, message } });
   }
 }

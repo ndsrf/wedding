@@ -17,6 +17,7 @@ import { getWeddingSchedule } from '@/lib/schedule/crud';
 import { computeScheduleWithTimes } from '@/types/schedule';
 import { computeEffectiveStatus } from '@/lib/tasting/status';
 import { recordInvoicePayment } from '@/lib/invoices/service';
+import type { AgentActor } from './agent/types';
 
 // ── Context ───────────────────────────────────────────────────────────────────
 
@@ -29,6 +30,8 @@ export interface ToolContext {
   weddingId?: string;
   plannerId?: string;
   role: 'wedding_admin' | 'planner';
+  /** Who is calling and from which channel; recorded on proposals. */
+  actor?: AgentActor;
 }
 
 // ── Guest List ────────────────────────────────────────────────────────────────

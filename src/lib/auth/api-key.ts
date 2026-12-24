@@ -29,6 +29,7 @@ export function defaultExpiresAt(): Date {
 }
 
 export interface ApiKeyContext {
+  key_id: string;
   role: 'wedding_admin' | 'planner';
   wedding_id?: string;
   planner_id?: string;
@@ -49,6 +50,7 @@ export async function validateApiKey(key: string): Promise<ApiKeyContext | null>
   }).catch(() => undefined);
 
   return {
+    key_id: record.id,
     role: record.role as 'wedding_admin' | 'planner',
     wedding_id: record.wedding_id ?? undefined,
     planner_id: record.planner_id ?? undefined,
