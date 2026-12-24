@@ -9,6 +9,7 @@ import { getLocale } from 'next-intl/server';
 import React from 'react';
 import path from 'path';
 import { readFile, access } from 'fs/promises';
+import { getCurrentUser, hasAnyRole } from '@/lib/auth/middleware';
 import { prisma } from '@/lib/db/prisma';
 
 async function resolveImageForPdf(url: string, maxPx = 600): Promise<string | null> {
@@ -47,6 +48,10 @@ async function resolveImageForPdf(url: string, maxPx = 600): Promise<string | nu
 
 export async function POST(req: NextRequest) {
   try {
+    if (!hasAnyRole(await getCurrentUser(), ['planner', 'wedding_admin'])) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await req.json();
     const { weddingProviders, plannedGuests, weddingId } = body;
 

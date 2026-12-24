@@ -45,12 +45,6 @@ export function isMasterAdmin(email: string): boolean {
       (adminEmail) => adminEmail.toLowerCase().trim() === normalizedEmail
     );
 
-    console.log('Master admin check:', {
-      email: normalizedEmail,
-      masterAdminEmails,
-      isAdmin
-    });
-
     return isAdmin;
   } catch (error) {
     console.error('Error reading master admin emails:', error);

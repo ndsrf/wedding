@@ -12,6 +12,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getCurrentUser } from '@/lib/auth/middleware';
 import { prisma } from '@/lib/db/prisma';
 import { exchangeCodeForTokens, createAlbum } from '@/lib/google-photos/client';
 
@@ -49,6 +50,13 @@ export async function GET(request: NextRequest) {
 
     if (!weddingId) {
       console.warn('[GOOGLE_PHOTOS_CALLBACK] No wedding_id in state');
+      return NextResponse.redirect(`${configureUrl}?tab=gallery&error=invalid_state`);
+    }
+
+    // The state is not signed: only the wedding's own admin may connect an album to it.
+    const user = await getCurrentUser();
+    if (user?.role !== 'wedding_admin' || user.wedding_id !== weddingId) {
+      console.warn('[GOOGLE_PHOTOS_CALLBACK] State does not belong to the signed-in admin');
       return NextResponse.redirect(`${configureUrl}?tab=gallery&error=invalid_state`);
     }
 
