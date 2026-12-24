@@ -155,7 +155,10 @@
     "serialize-javascript": "^7.0.4",
     "test-exclude": "^8.0.0",
     "deepmerge-ts": "^8.0.0",
-    "mysql2": ">=3.24.4",
+    "mysql2": ">=3.24.7",
+    "domutils": "^4.1.2",
+    "parse5@>=7.0.0 <8.1.1": "^8.1.1",
+    "postcss-selector-parser@^6": "^6.1.6",
     "@hyperdx/otel-web-session-recorder": {
       "fflate": ">=0.7.5"
     }
