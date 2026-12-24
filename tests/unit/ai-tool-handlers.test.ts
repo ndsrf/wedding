@@ -105,7 +105,12 @@ describe('handleUpdateFamilyRsvp', () => {
     expect(result).toMatchObject({
       status: 'pending_approval',
       proposalId: 'proposal-1',
-      preview: { subject: 'Smith Family', changes: [{ label: 'John', from: 'pending', to: 'attending' }] },
+      preview: {
+        subject: 'Smith Family',
+        changes: [
+          { label: 'John', from: { type: 'attendance', value: 'pending' }, to: { type: 'attendance', value: 'yes' } },
+        ],
+      },
     });
     expect(mockCreate.mock.calls[0][0].data).toMatchObject({
       tool_name: 'update_family_rsvp',
@@ -140,7 +145,7 @@ describe('handleUpdateFamilyRsvp', () => {
       familyName: 'smith',
       memberUpdates: [{ memberName: 'john', attending: true }, { memberName: 'Zoe', attending: true }],
     });
-    expect(result).toMatchObject({ preview: { warnings: [expect.stringContaining('Zoe')] } });
+    expect(result).toMatchObject({ preview: { warnings: [{ code: 'members_not_found', names: ['Zoe'] }] } });
   });
 
   it('says so instead of proposing when nothing would change', async () => {
@@ -207,7 +212,7 @@ describe('handleAssignFamilyToTable', () => {
     const result = await handleAssignFamilyToTable(ADMIN, { familyName: 'smith', tableNumber: 5 });
     expect(result).toMatchObject({
       status: 'pending_approval',
-      preview: { changes: [{ label: 'Elena', from: 'Table 2', to: 'Table 5' }] },
+      preview: { changes: [{ label: 'Elena', from: { type: 'table', number: 2 }, to: { type: 'table', number: 5 } }] },
     });
     expect(mockCreate.mock.calls[0][0].data.payload).toEqual({
       familyId: FAMILY_ID,
@@ -238,7 +243,7 @@ describe('handleAssignFamilyToTable', () => {
       tableNumber: 5,
       memberNames: ['Elena', 'Leo'],
     });
-    expect(result).toMatchObject({ preview: { warnings: [expect.stringContaining('Leo')] } });
+    expect(result).toMatchObject({ preview: { warnings: [{ code: 'members_not_seatable', names: ['Leo'] }] } });
   });
 });
 
@@ -275,7 +280,14 @@ describe('handleRecordInvoicePayment', () => {
       status: 'pending_approval',
       preview: {
         subject: 'INV-001',
-        changes: expect.arrayContaining([{ label: 'Outstanding', from: '800.00 EUR', to: '500.00 EUR' }]),
+        changes: expect.arrayContaining([
+          {
+            label: 'Outstanding',
+            labelKey: 'outstanding',
+            from: { type: 'money', amount: '800.00', currency: 'EUR' },
+            to: { type: 'money', amount: '500.00', currency: 'EUR' },
+          },
+        ]),
       },
     });
     expect((result as { preview: object }).preview).not.toHaveProperty('warnings');
@@ -294,7 +306,9 @@ describe('handleRecordInvoicePayment', () => {
   it('warns about an overpayment', async () => {
     mockInvoiceFindFirst.mockResolvedValue(invoice);
     const result = await handleRecordInvoicePayment(PLANNER, { ...args, amount: 900 });
-    expect(result).toMatchObject({ preview: { warnings: [expect.stringContaining('100.00 EUR')] } });
+    expect(result).toMatchObject({
+      preview: { warnings: [{ code: 'overpayment', amount: '100.00', currency: 'EUR' }] },
+    });
   });
 
   it('refuses a cancelled invoice', async () => {

@@ -59,7 +59,16 @@ export interface ExecutionScope {
   deciderId: string;
 }
 
-export type CheckResult = { ok: true } | { ok: false; reason: string };
+/** Stored with a STALE proposal and translated by localizeDecision(). */
+export type StaleReason =
+  | 'rsvp_changed'
+  | 'seating_changed'
+  | 'table_changed'
+  | 'table_full'
+  | 'invoice_changed'
+  | 'outdated_version';
+
+export type CheckResult = { ok: true } | { ok: false; reason: StaleReason };
 
 export interface ProposalExecutor<P = unknown> {
   /** Bump when the payload changes shape: pending proposals of an older version become STALE. */

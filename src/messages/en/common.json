@@ -3843,5 +3843,75 @@
   },
   "weddingAssistant": {
     "contactCoupleSuffix": "For a more personal answer, feel free to contact the couple directly."
+  },
+  "nupcibotProposals": {
+    "titles": {
+      "update_family_rsvp": "Update RSVP",
+      "assign_family_to_table": "Assign seats",
+      "record_invoice_payment": "Record payment",
+      "generic": "Proposed change"
+    },
+    "fields": {
+      "payment": "Payment",
+      "payment_date": "Payment date",
+      "method": "Method",
+      "reference": "Reference",
+      "outstanding": "Outstanding"
+    },
+    "attendance": {
+      "yes": "attending",
+      "no": "not attending",
+      "pending": "pending"
+    },
+    "table": "Table {number}",
+    "methods": {
+      "CASH": "Cash",
+      "BANK_TRANSFER": "Bank transfer",
+      "PAYPAL": "PayPal",
+      "BIZUM": "Bizum",
+      "REVOLUT": "Revolut",
+      "OTHER": "Other"
+    },
+    "warnings": {
+      "members_not_found": "Not found in this family: {names}",
+      "members_not_seatable": "Not in this family or not confirmed as attending: {names}",
+      "overpayment": "This payment exceeds the outstanding balance by {amount}."
+    },
+    "decisions": {
+      "applied": "The change has been applied.",
+      "alreadyApplied": "This change had already been applied.",
+      "rejected": "Cancelled. Nothing was changed.",
+      "alreadyRejected": "This change had already been cancelled. Nothing was changed.",
+      "expired": "This request expired before it was confirmed. Nothing was changed. Ask again if you still want it.",
+      "stale": "Nothing was changed because the data changed after this was proposed. Please ask again.",
+      "failed": "The change could not be applied. Nothing was changed. Please ask again.",
+      "notFound": "This request is not available.",
+      "invalidCode": "Wrong code. Attempts left: {attempts}.",
+      "locked": "Too many wrong codes. This change can no longer be decided by code."
+    },
+    "stale": {
+      "rsvp_changed": "Nothing was changed: the RSVP of this family changed after this was proposed. Please ask again.",
+      "seating_changed": "Nothing was changed: the RSVP or seating of this family changed after this was proposed. Please ask again.",
+      "table_changed": "Nothing was changed: the table changed after this was proposed. Please ask again.",
+      "table_full": "Nothing was changed: the table no longer has enough space.",
+      "invoice_changed": "Nothing was changed: the invoice changed after this was proposed. Please ask again.",
+      "outdated_version": "Nothing was changed: this request was made by an older version of the app. Please ask again."
+    },
+    "card": {
+      "needsApproval": "Needs your approval",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "confirming": "Confirming…",
+      "cancelling": "Cancelling…",
+      "expiresIn": "Expires in {time}",
+      "warnings": "Warnings",
+      "requestError": "That did not work. Please try again.",
+      "signInAgain": "Your session has ended. Sign in again to decide.",
+      "outcome": "{title} ({subject}): {message}",
+      "pageTitle": "Approve a change",
+      "notFoundTitle": "Request not found",
+      "notFoundBody": "This request does not exist or is not available to your account.",
+      "backHome": "Go to the home page"
+    }
   }
 }

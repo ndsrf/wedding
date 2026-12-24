@@ -78,7 +78,7 @@ const updateFamilyRsvp: ProposalExecutor<RsvpPayload> = {
       const row = current.get(m.id);
       return row !== undefined && row.attending === m.expectedAttending;
     });
-    return unchanged ? { ok: true } : { ok: false, reason: 'The RSVP of this family changed after the proposal was made.' };
+    return unchanged ? { ok: true } : { ok: false, reason: 'rsvp_changed' };
   },
 
   async execute(tx, payload, scope) {
@@ -148,7 +148,7 @@ const assignFamilyToTable: ProposalExecutor<SeatingPayload> = {
       const row = current.get(m.id);
       return row !== undefined && row.attending === true && row.table_id === m.expectedTableId;
     });
-    if (!unchanged) return { ok: false, reason: 'The RSVP or seating of this family changed after the proposal was made.' };
+    if (!unchanged) return { ok: false, reason: 'seating_changed' };
 
     // Seating anyone at this table needs a key-share lock on its row, so while
     // it is held the occupancy counted below cannot grow.
@@ -157,7 +157,7 @@ const assignFamilyToTable: ProposalExecutor<SeatingPayload> = {
       WHERE "id" = ${payload.tableId} AND "wedding_id" = ${weddingId}
       FOR UPDATE`;
     if (!table || table.number !== payload.tableNumber) {
-      return { ok: false, reason: `Table ${payload.tableNumber} changed after the proposal was made.` };
+      return { ok: false, reason: 'table_changed' };
     }
 
     const occupancy =
@@ -167,7 +167,7 @@ const assignFamilyToTable: ProposalExecutor<SeatingPayload> = {
       (await tx.wedding.count({ where: { id: weddingId, couple_table_id: payload.tableId } })) * COUPLE_SEATS;
     return occupancy + payload.members.length <= table.capacity
       ? { ok: true }
-      : { ok: false, reason: `Table ${payload.tableNumber} no longer has enough space.` };
+      : { ok: false, reason: 'table_full' };
   },
 
   async execute(tx, payload, scope) {
@@ -238,7 +238,7 @@ const recordPayment: ProposalExecutor<PaymentPayload> = {
       invoice.currency === expected.currency &&
       invoice.total.toFixed(2) === expected.total &&
       invoice.amount_paid.toFixed(2) === expected.amountPaid;
-    return unchanged ? { ok: true } : { ok: false, reason: 'The invoice changed after the proposal was made.' };
+    return unchanged ? { ok: true } : { ok: false, reason: 'invoice_changed' };
   },
 
   async execute(tx, payload, scope) {

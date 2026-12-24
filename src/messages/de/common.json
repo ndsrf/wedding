@@ -3773,5 +3773,75 @@
   },
   "weddingAssistant": {
     "contactCoupleSuffix": "Für eine persönlichere Antwort kannst du die Brautleute gerne direkt kontaktieren."
+  },
+  "nupcibotProposals": {
+    "titles": {
+      "update_family_rsvp": "Zu- oder Absage ändern",
+      "assign_family_to_table": "Plätze zuweisen",
+      "record_invoice_payment": "Zahlung erfassen",
+      "generic": "Vorgeschlagene Änderung"
+    },
+    "fields": {
+      "payment": "Zahlung",
+      "payment_date": "Zahlungsdatum",
+      "method": "Zahlungsart",
+      "reference": "Referenz",
+      "outstanding": "Offener Betrag"
+    },
+    "attendance": {
+      "yes": "zugesagt",
+      "no": "abgesagt",
+      "pending": "offen"
+    },
+    "table": "Tisch {number}",
+    "methods": {
+      "CASH": "Bar",
+      "BANK_TRANSFER": "Banküberweisung",
+      "PAYPAL": "PayPal",
+      "BIZUM": "Bizum",
+      "REVOLUT": "Revolut",
+      "OTHER": "Sonstige"
+    },
+    "warnings": {
+      "members_not_found": "In dieser Familie nicht gefunden: {names}",
+      "members_not_seatable": "Nicht in dieser Familie oder ohne Zusage: {names}",
+      "overpayment": "Diese Zahlung übersteigt den offenen Betrag um {amount}."
+    },
+    "decisions": {
+      "applied": "Die Änderung wurde übernommen.",
+      "alreadyApplied": "Diese Änderung wurde bereits übernommen.",
+      "rejected": "Abgebrochen. Es wurde nichts geändert.",
+      "alreadyRejected": "Diese Änderung wurde bereits abgebrochen. Es wurde nichts geändert.",
+      "expired": "Die Anfrage ist vor der Bestätigung abgelaufen. Es wurde nichts geändert. Fragen Sie erneut, falls Sie es noch wünschen.",
+      "stale": "Es wurde nichts geändert, weil sich die Daten nach dem Vorschlag geändert haben. Bitte fragen Sie erneut.",
+      "failed": "Die Änderung konnte nicht übernommen werden. Es wurde nichts geändert. Bitte fragen Sie erneut.",
+      "notFound": "Diese Anfrage ist nicht verfügbar.",
+      "invalidCode": "Falscher Code. Verbleibende Versuche: {attempts}.",
+      "locked": "Zu viele falsche Codes. Diese Änderung kann nicht mehr per Code entschieden werden."
+    },
+    "stale": {
+      "rsvp_changed": "Es wurde nichts geändert: Die Zu- oder Absage dieser Familie hat sich nach dem Vorschlag geändert. Bitte fragen Sie erneut.",
+      "seating_changed": "Es wurde nichts geändert: Zusage oder Sitzplatz dieser Familie haben sich nach dem Vorschlag geändert. Bitte fragen Sie erneut.",
+      "table_changed": "Es wurde nichts geändert: Der Tisch hat sich nach dem Vorschlag geändert. Bitte fragen Sie erneut.",
+      "table_full": "Es wurde nichts geändert: Am Tisch ist nicht mehr genug Platz.",
+      "invoice_changed": "Es wurde nichts geändert: Die Rechnung hat sich nach dem Vorschlag geändert. Bitte fragen Sie erneut.",
+      "outdated_version": "Es wurde nichts geändert: Die Anfrage stammt von einer älteren Version der App. Bitte fragen Sie erneut."
+    },
+    "card": {
+      "needsApproval": "Ihre Zustimmung ist erforderlich",
+      "confirm": "Bestätigen",
+      "cancel": "Abbrechen",
+      "confirming": "Wird bestätigt…",
+      "cancelling": "Wird abgebrochen…",
+      "expiresIn": "Läuft in {time} ab",
+      "warnings": "Hinweise",
+      "requestError": "Das hat nicht geklappt. Bitte versuchen Sie es erneut.",
+      "signInAgain": "Ihre Sitzung ist beendet. Melden Sie sich erneut an, um zu entscheiden.",
+      "outcome": "{title} ({subject}): {message}",
+      "pageTitle": "Änderung genehmigen",
+      "notFoundTitle": "Anfrage nicht gefunden",
+      "notFoundBody": "Diese Anfrage existiert nicht oder ist für Ihr Konto nicht verfügbar.",
+      "backHome": "Zur Startseite"
+    }
   }
 }

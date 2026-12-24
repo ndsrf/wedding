@@ -234,7 +234,7 @@ async function commitProposal(decider: ProposalDecider, id: string): Promise<Dec
         const executor = PROPOSAL_EXECUTORS[proposal.tool_name];
         const payload = executor.payloadSchema.safeParse(proposal.payload);
         if (proposal.tool_version !== executor.version || !payload.success) {
-          return markStale('This proposal was made by an older version of the app.');
+          return markStale('outdated_version');
         }
 
         const scope: ExecutionScope = {

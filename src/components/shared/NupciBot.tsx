@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { Fragment, useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import type { ChatMessage } from '@/lib/ai/nupcibot';
+import type { ProposalCardData } from '@/app/(public)/api/nupcibot/proposals/card';
+import { ProposalCard, withDeadline, type CardProposal, type ProposalOutcome } from './ProposalCard';
 
 // ── Message renderer ────────────────────────────────────────────────────────
 // Parses assistant replies that may include a trailing [LINKS] block.
@@ -208,13 +210,32 @@ function PanelHeader({
 
 const VALID_SCREENS: Screen[] = ['menu', 'message-planner', 'chat', 'contact-support'];
 
-const DEFAULT_BOT_STATE: { isOpen: boolean; screen: Screen; chatHistory: ChatMessage[] } = {
+interface BotState {
+  isOpen: boolean;
+  screen: Screen;
+  chatHistory: ChatMessage[];
+  conversationId: string | null;
+}
+
+const DEFAULT_BOT_STATE: BotState = {
   isOpen: false,
   screen: 'menu',
   chatHistory: [],
+  conversationId: null,
 };
 
-function loadBotState(key: string): typeof DEFAULT_BOT_STATE {
+/** crypto.randomUUID only exists on HTTPS and localhost. */
+function newConversationId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
+    (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16),
+  );
+}
+
+/** A proposal card, placed under the chat message at `after`. */
+type ChatProposal = CardProposal & { after: number };
+
+function loadBotState(key: string): BotState {
   try {
     const raw = sessionStorage.getItem(key);
     if (!raw) return DEFAULT_BOT_STATE;
@@ -223,13 +244,14 @@ function loadBotState(key: string): typeof DEFAULT_BOT_STATE {
       isOpen: parsed.isOpen === true,
       screen: VALID_SCREENS.includes(parsed.screen) ? parsed.screen : DEFAULT_BOT_STATE.screen,
       chatHistory: Array.isArray(parsed.chatHistory) ? parsed.chatHistory : DEFAULT_BOT_STATE.chatHistory,
+      conversationId: typeof parsed.conversationId === 'string' ? parsed.conversationId : null,
     };
   } catch {
     return DEFAULT_BOT_STATE;
   }
 }
 
-function saveBotState(key: string, state: { isOpen: boolean; screen: Screen; chatHistory: ChatMessage[] }) {
+function saveBotState(key: string, state: BotState) {
   try {
     sessionStorage.setItem(key, JSON.stringify(state));
   } catch { /* ignore */ }
@@ -257,6 +279,7 @@ export function NupciBot({
   weddingId,
 }: NupciBotProps) {
   const t = useTranslations(variant === 'planner' ? 'planner.nupcibot' : 'admin.nupcibot');
+  const tProposals = useTranslations('nupcibotProposals.card');
   const locale = useLocale();
   const { data: session } = useSession();
   const userName = session?.user?.name ?? undefined;
@@ -278,27 +301,87 @@ export function NupciBot({
   const [isChatLoading, setIsChatLoading] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
+  // Proposals of this conversation. Outcomes wait here while a reply is
+  // streaming, because the stream rewrites the history.
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const conversationRef = useRef<string | null>(null);
+  const [proposals, setProposals] = useState<ChatProposal[]>([]);
+  const [outcomes, setOutcomes] = useState<string[]>([]);
+  const proposalsRef = useRef(proposals);
+  proposalsRef.current = proposals;
+  const reportedRef = useRef(new Set<string>());
+
+  const refreshProposals = useCallback(
+    async (after: number) => {
+      const id = conversationRef.current;
+      if (!id) return;
+      try {
+        const res = await fetch(`/api/nupcibot/proposals?conversationId=${id}&language=${locale}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const found: ProposalCardData[] = (await res.json()).data?.proposals ?? [];
+        // The chat may have been closed while this was loading.
+        if (conversationRef.current !== id) return;
+        setProposals((current) => {
+          const known = new Set(current.map((p) => p.id));
+          const added = found.filter((p) => !known.has(p.id)).map((p) => ({ ...withDeadline(p), after }));
+          return added.length > 0 ? [...current, ...added] : current;
+        });
+      } catch {
+        // Fetched again after the next reply or reload.
+      }
+    },
+    [locale],
+  );
+
+  const handleDecided = useCallback(
+    (id: string, outcome: ProposalOutcome) => {
+      const proposal = proposalsRef.current.find((p) => p.id === id);
+      if (!proposal || reportedRef.current.has(id)) return;
+      reportedRef.current.add(id);
+      setProposals((current) => current.map((p) => (p.id === id ? { ...p, ...outcome } : p)));
+      // In the history, so the model knows what happened on the next turn.
+      const summary = tProposals('outcome', {
+        title: proposal.title,
+        subject: proposal.subject,
+        message: outcome.message ?? '',
+      });
+      setOutcomes((current) => [...current, summary]);
+    },
+    [tProposals],
+  );
+
+  useEffect(() => {
+    if (isChatLoading || outcomes.length === 0) return;
+    setChatHistory((history) => [...history, ...outcomes.map((content) => ({ role: 'assistant' as const, content }))]);
+    setOutcomes([]);
+  }, [isChatLoading, outcomes]);
+
   // Restore state from sessionStorage on mount
   useEffect(() => {
     const saved = loadBotState(storageKey);
     if (saved.isOpen) setIsOpen(true);
     if (saved.screen) setScreen(saved.screen);
     if (saved.chatHistory.length > 0) setChatHistory(saved.chatHistory);
-  }, [storageKey]);
+    if (saved.conversationId) {
+      conversationRef.current = saved.conversationId;
+      setConversationId(saved.conversationId);
+      void refreshProposals(saved.chatHistory.length - 1);
+    }
+  }, [storageKey, refreshProposals]);
 
   // Only persist state when the bot is open — prevents re-saving cleared state
   // after handleClose calls clearBotState()
   useEffect(() => {
     if (isOpen) {
-      saveBotState(storageKey, { isOpen, screen, chatHistory });
+      saveBotState(storageKey, { isOpen, screen, chatHistory, conversationId });
     }
-  }, [isOpen, screen, chatHistory, storageKey]);
+  }, [isOpen, screen, chatHistory, conversationId, storageKey]);
 
   useEffect(() => {
     if (screen === 'chat' && chatEndRef.current) {
       chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [chatHistory, screen]);
+  }, [chatHistory, screen, proposals.length]);
 
   function handleOpen() {
     setIsOpen((v) => !v);
@@ -309,6 +392,8 @@ export function NupciBot({
   function handleClose() {
     setIsOpen(false);
     clearBotState(storageKey);
+    conversationRef.current = null;
+    reportedRef.current.clear();
     setTimeout(() => {
       setScreen('menu');
       setMessageSent(false);
@@ -317,6 +402,9 @@ export function NupciBot({
       setFormMessage('');
       setChatHistory([]);
       setChatInput('');
+      setConversationId(null);
+      setProposals([]);
+      setOutcomes([]);
     }, 300);
   }
 
@@ -392,6 +480,10 @@ export function NupciBot({
     setChatHistory(newHistory);
     if (inputOverride === undefined) setChatInput('');
     setIsChatLoading(true);
+    if (!conversationRef.current) {
+      conversationRef.current = newConversationId();
+      setConversationId(conversationRef.current);
+    }
 
     try {
       const res = await fetch(apiEndpoint, {
@@ -402,6 +494,7 @@ export function NupciBot({
           history: chatHistory,
           language: locale.toUpperCase(),
           userName,
+          conversationId: conversationRef.current,
           ...(weddingId ? { weddingId } : {}),
         }),
       });
@@ -491,6 +584,8 @@ export function NupciBot({
       setChatHistory([...newHistory, { role: 'assistant', content: t('chat.errorReply') }]);
     } finally {
       setIsChatLoading(false);
+      // Also after an error: the tool may have run before the reply failed.
+      void refreshProposals(newHistory.length);
     }
   }
 
@@ -715,6 +810,12 @@ export function NupciBot({
     );
   }
 
+  function renderProposal(proposal: ChatProposal) {
+    return (
+      <ProposalCard key={proposal.id} proposal={proposal} language={locale} onDecided={handleDecided} />
+    );
+  }
+
   function renderChat() {
     return (
       <div className="flex flex-col" style={{ height: '340px' }}>
@@ -731,24 +832,25 @@ export function NupciBot({
             </div>
           )}
           {chatHistory.map((msg, i) => (
-            <div
-              key={i}
-              className={`flex items-end gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
-              {msg.role === 'assistant' && (
-                <div className="flex-shrink-0 w-6 h-6 bg-rose-100 rounded-full flex items-center justify-center mb-0.5">
-                  <BotIcon className="h-3 w-3 text-rose-600" />
-                </div>
-              )}
-              {msg.role === 'assistant' ? (
-                <AssistantMessage content={msg.content} t={t} />
-              ) : (
-                <div className="max-w-[85%] px-3 py-2 rounded-xl text-sm leading-relaxed bg-rose-500 text-white rounded-br-none">
-                  {msg.content}
-                </div>
-              )}
-            </div>
+            <Fragment key={i}>
+              <div className={`flex items-end gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                {msg.role === 'assistant' && (
+                  <div className="flex-shrink-0 w-6 h-6 bg-rose-100 rounded-full flex items-center justify-center mb-0.5">
+                    <BotIcon className="h-3 w-3 text-rose-600" />
+                  </div>
+                )}
+                {msg.role === 'assistant' ? (
+                  <AssistantMessage content={msg.content} t={t} />
+                ) : (
+                  <div className="max-w-[85%] px-3 py-2 rounded-xl text-sm leading-relaxed bg-rose-500 text-white rounded-br-none">
+                    {msg.content}
+                  </div>
+                )}
+              </div>
+              {proposals.filter((p) => p.after === i).map(renderProposal)}
+            </Fragment>
           ))}
+          {proposals.filter((p) => p.after < 0 || p.after >= chatHistory.length).map(renderProposal)}
           {isChatLoading && (
             <div className="flex items-end gap-2">
               <div className="flex-shrink-0 w-6 h-6 bg-rose-100 rounded-full flex items-center justify-center mb-0.5">

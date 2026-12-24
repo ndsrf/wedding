@@ -19,7 +19,7 @@ import { computeEffectiveStatus } from '@/lib/tasting/status';
 import { createProposal } from '@/lib/ai/proposals/service';
 import { COUPLE_SEATS, PAYMENT_METHODS } from '@/lib/ai/proposals/executors';
 import type { PaymentPayload, RsvpPayload, SeatingPayload } from '@/lib/ai/proposals/executors';
-import type { AgentActor } from '@/lib/ai/agent/types';
+import type { AgentActor, PreviewValue } from '@/lib/ai/agent/types';
 
 // ── Context ───────────────────────────────────────────────────────────────────
 
@@ -181,8 +181,10 @@ export async function handleUpdateFamilyRsvp(
     };
   }
 
-  const attendingLabel = (value: boolean | null) =>
-    value === null ? 'pending' : value ? 'attending' : 'not attending';
+  const attendance = (value: boolean | null): PreviewValue => ({
+    type: 'attendance',
+    value: value === null ? 'pending' : value ? 'yes' : 'no',
+  });
   return createProposal(ctx, {
     toolName: 'update_family_rsvp',
     payload: { familyId: family.id, members: changes } satisfies RsvpPayload,
@@ -191,10 +193,10 @@ export async function handleUpdateFamilyRsvp(
       subject: family.name,
       changes: changes.map((c) => ({
         label: c.name,
-        from: attendingLabel(c.expectedAttending),
-        to: attendingLabel(c.attending),
+        from: attendance(c.expectedAttending),
+        to: attendance(c.attending),
       })),
-      ...(notFound.length > 0 ? { warnings: [`Not found in this family: ${notFound.join(', ')}`] } : {}),
+      ...(notFound.length > 0 ? { warnings: [{ code: 'members_not_found' as const, names: notFound }] } : {}),
     },
   });
 }
@@ -275,11 +277,11 @@ export async function handleAssignFamilyToTable(
       subject: family.name,
       changes: moving.map((m) => ({
         label: m.name,
-        from: m.table ? `Table ${m.table.number}` : null,
-        to: `Table ${tableNumber}`,
+        from: m.table ? { type: 'table' as const, number: m.table.number } : null,
+        to: { type: 'table' as const, number: tableNumber },
       })),
       ...(skipped.length > 0
-        ? { warnings: [`Not in this family or not confirmed as attending: ${skipped.join(', ')}`] }
+        ? { warnings: [{ code: 'members_not_seatable' as const, names: skipped }] }
         : {}),
     },
   });
@@ -933,6 +935,7 @@ export async function handleRecordInvoicePayment(
   const paid = invoice.amount_paid;
   const outstanding = invoice.total.minus(paid);
   const excess = paid.plus(amount).minus(invoice.total);
+  const money = (value: string): PreviewValue => ({ type: 'money', amount: value, currency });
 
   return createProposal(ctx, {
     toolName: 'record_invoice_payment',
@@ -953,18 +956,23 @@ export async function handleRecordInvoicePayment(
       kind: 'record_invoice_payment',
       subject: invoice.invoice_number,
       changes: [
-        { label: 'Payment', to: `${amount.toFixed(2)} ${currency}` },
-        { label: 'Payment date', to: parsedDate.toISOString().split('T')[0] },
-        { label: 'Method', to: paymentMethod },
-        ...(reference ? [{ label: 'Reference', to: reference }] : []),
+        { label: 'Payment', labelKey: 'payment', to: money(amount.toFixed(2)) },
+        {
+          label: 'Payment date',
+          labelKey: 'payment_date',
+          to: { type: 'date', value: parsedDate.toISOString().split('T')[0] },
+        },
+        { label: 'Method', labelKey: 'method', to: { type: 'payment_method', value: paymentMethod } },
+        ...(reference ? [{ label: 'Reference', labelKey: 'reference' as const, to: reference }] : []),
         {
           label: 'Outstanding',
-          from: `${outstanding.toFixed(2)} ${currency}`,
-          to: `${outstanding.minus(amount).toFixed(2)} ${currency}`,
+          labelKey: 'outstanding',
+          from: money(outstanding.toFixed(2)),
+          to: money(outstanding.minus(amount).toFixed(2)),
         },
       ],
       ...(excess.greaterThan(0)
-        ? { warnings: [`This payment exceeds the outstanding balance by ${excess.toFixed(2)} ${currency}.`] }
+        ? { warnings: [{ code: 'overpayment' as const, amount: excess.toFixed(2), currency }] }
         : {}),
     },
   });

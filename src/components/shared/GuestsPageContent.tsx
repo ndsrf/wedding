@@ -22,6 +22,7 @@ import { ReminderModal } from '@/components/admin/ReminderModal';
 import { GuestTimelineModal } from '@/components/admin/GuestTimelineModal';
 import { BulkEditModal, type BulkEditUpdates } from '@/components/admin/BulkEditModal';
 import { NamesGridModal } from '@/components/admin/NamesGridModal';
+import { useChangeApproved } from '@/hooks/useChangeApproved';
 import type { FamilyWithMembers, GiftStatus, Language, Channel, GuestLabel } from '@/types/models';
 import type { FamilyMemberFormData } from '@/components/admin/FamilyMemberForm';
 import { CheckmarkIcon, XMarkIcon } from '@/components/shared/NavIcons';
@@ -371,6 +372,7 @@ export function GuestsPageContent({
   }, [searchParams]);
 
   useEffect(() => { fetchGuests(); }, [fetchGuests]);
+  useChangeApproved(fetchGuests);
   useEffect(() => { fetchGuestAdditions(); }, [fetchGuestAdditions]);
   useEffect(() => { fetchWeddingConfig(); }, [fetchWeddingConfig]);
   useEffect(() => { fetchAdmins(); }, [fetchAdmins]);

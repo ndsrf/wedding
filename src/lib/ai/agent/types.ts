@@ -46,14 +46,33 @@ export interface PendingApprovalResult {
   message: string;
 }
 
-/** Human-readable description of the change, rendered by every channel. */
+/**
+ * A previewed value, free of any language. Plain strings are proper names,
+ * free text, or rows stored before previews were localizable.
+ */
+export type PreviewValue =
+  | string
+  | { type: 'attendance'; value: 'yes' | 'no' | 'pending' }
+  | { type: 'table'; number: number }
+  | { type: 'money'; amount: string; currency: string }
+  | { type: 'date'; value: string } // YYYY-MM-DD
+  | { type: 'payment_method'; value: string };
+
+export type PreviewFieldKey = 'payment' | 'payment_date' | 'method' | 'reference' | 'outstanding';
+
+export type PreviewWarning =
+  | { code: 'members_not_found' | 'members_not_seatable'; names: string[] }
+  | { code: 'overpayment'; amount: string; currency: string };
+
+/** Description of the change. Channels render it with localizePreview(). */
 export interface ProposalPreview {
   /** Tool name; channels use it to pick a localized title. */
   kind: string;
   /** What is being changed, e.g. a family or invoice number. */
   subject: string;
-  changes: Array<{ label: string; from?: string | null; to: string }>;
-  warnings?: string[];
+  /** `label` is a person's name, or an English field name that `labelKey` translates. */
+  changes: Array<{ label: string; labelKey?: PreviewFieldKey; from?: PreviewValue | null; to: PreviewValue }>;
+  warnings?: Array<PreviewWarning | string>;
 }
 
 export interface AgentToolDefinition<S extends z.ZodType = z.ZodType, Ctx = unknown> {

@@ -3832,5 +3832,75 @@
   },
   "weddingAssistant": {
     "contactCoupleSuffix": "Para una respuesta más personal, puedes contactar directamente con los novios."
+  },
+  "nupcibotProposals": {
+    "titles": {
+      "update_family_rsvp": "Actualizar confirmación de asistencia",
+      "assign_family_to_table": "Asignar asientos",
+      "record_invoice_payment": "Registrar pago",
+      "generic": "Cambio propuesto"
+    },
+    "fields": {
+      "payment": "Pago",
+      "payment_date": "Fecha de pago",
+      "method": "Método",
+      "reference": "Referencia",
+      "outstanding": "Pendiente de cobro"
+    },
+    "attendance": {
+      "yes": "asistirá",
+      "no": "no asistirá",
+      "pending": "pendiente"
+    },
+    "table": "Mesa {number}",
+    "methods": {
+      "CASH": "Efectivo",
+      "BANK_TRANSFER": "Transferencia bancaria",
+      "PAYPAL": "PayPal",
+      "BIZUM": "Bizum",
+      "REVOLUT": "Revolut",
+      "OTHER": "Otro"
+    },
+    "warnings": {
+      "members_not_found": "No se encuentran en esta familia: {names}",
+      "members_not_seatable": "No pertenecen a esta familia o no han confirmado asistencia: {names}",
+      "overpayment": "Este pago supera el saldo pendiente en {amount}."
+    },
+    "decisions": {
+      "applied": "El cambio se ha aplicado.",
+      "alreadyApplied": "Este cambio ya se había aplicado.",
+      "rejected": "Cancelado. No se ha cambiado nada.",
+      "alreadyRejected": "Este cambio ya se había cancelado. No se ha cambiado nada.",
+      "expired": "La solicitud caducó antes de confirmarse. No se ha cambiado nada. Vuelve a pedirlo si aún lo quieres.",
+      "stale": "No se ha cambiado nada porque los datos cambiaron después de la propuesta. Vuelve a pedirlo.",
+      "failed": "No se pudo aplicar el cambio. No se ha cambiado nada. Vuelve a pedirlo.",
+      "notFound": "Esta solicitud no está disponible.",
+      "invalidCode": "Código incorrecto. Intentos restantes: {attempts}.",
+      "locked": "Demasiados códigos incorrectos. Este cambio ya no se puede decidir con un código."
+    },
+    "stale": {
+      "rsvp_changed": "No se ha cambiado nada: la asistencia de esta familia cambió después de la propuesta. Vuelve a pedirlo.",
+      "seating_changed": "No se ha cambiado nada: la asistencia o la mesa de esta familia cambió después de la propuesta. Vuelve a pedirlo.",
+      "table_changed": "No se ha cambiado nada: la mesa cambió después de la propuesta. Vuelve a pedirlo.",
+      "table_full": "No se ha cambiado nada: la mesa ya no tiene sitio suficiente.",
+      "invoice_changed": "No se ha cambiado nada: la factura cambió después de la propuesta. Vuelve a pedirlo.",
+      "outdated_version": "No se ha cambiado nada: la solicitud se creó con una versión anterior de la aplicación. Vuelve a pedirlo."
+    },
+    "card": {
+      "needsApproval": "Requiere tu aprobación",
+      "confirm": "Confirmar",
+      "cancel": "Cancelar",
+      "confirming": "Confirmando…",
+      "cancelling": "Cancelando…",
+      "expiresIn": "Caduca en {time}",
+      "warnings": "Avisos",
+      "requestError": "No ha funcionado. Inténtalo de nuevo.",
+      "signInAgain": "Tu sesión ha terminado. Inicia sesión de nuevo para decidir.",
+      "outcome": "{title} ({subject}): {message}",
+      "pageTitle": "Aprobar un cambio",
+      "notFoundTitle": "Solicitud no encontrada",
+      "notFoundBody": "Esta solicitud no existe o no está disponible para tu cuenta.",
+      "backHome": "Ir a la página de inicio"
+    }
   }
 }
