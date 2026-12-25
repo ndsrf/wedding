@@ -34,6 +34,10 @@ const ACCEPTED_GHSAS = [
   // glob - MODERATE severity (via exceljs → archiver → archiver-utils)
   // Fix requires downgrading exceljs to 3.4.0 (breaking change)
   'GHSA-c6wh-w8c3-cv3g', // glob: absolute ignore pattern bypassed when root/cwd contains braces
+
+  // parse5 - HIGH severity (via isomorphic-dompurify → jsdom)
+  // The fixed 8.x is ESM-only: jsdom's require() of it throws ERR_REQUIRE_ESM on Vercel
+  'GHSA-wp8c-jm64-5g84', // parse5: DoS through incorrect low-surrogate pairing
 ];
 
 const SEVERITY_LEVELS = ['moderate', 'high', 'critical'];

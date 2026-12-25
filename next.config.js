@@ -1,20 +1,5 @@
 const createNextIntlPlugin = require('next-intl/plugin');
 
-/**
- * jsdom, which sanitizes HTML on the server, loads lru-cache through packages
- * where Node 22+ picks its ESM build. The file tracer only sees the CommonJS one
- * and leaves the ESM file out of Vercel and standalone bundles, so name it here.
- */
-function lruCacheFilesOfJsdom() {
-  const { createRequire } = require('module');
-  const path = require('path');
-  const fromJsdom = createRequire(require.resolve('jsdom'));
-  return ['cssstyle', '@asamuzakjp/dom-selector'].map((name) => {
-    const file = createRequire(fromJsdom.resolve(name)).resolve('lru-cache');
-    return `./${path.relative(__dirname, file)}`;
-  });
-}
-
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 /** @type {import('next').NextConfig} */
@@ -42,7 +27,6 @@ const nextConfig = {
   },
   // Exclude packages from server-side bundling to avoid ESM/CJS conflicts
   serverExternalPackages: ['@exodus/bytes', 'pdf-parse', 'pdfjs-dist', '@napi-rs/canvas', 'twilio', 'sharp'],
-  outputFileTracingIncludes: { '/**': lruCacheFilesOfJsdom() },
   // Optional: Ignore OpenTelemetry warnings in webpack
   webpack: (config, { isServer }) => {
     if (isServer) {

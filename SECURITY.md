@@ -108,6 +108,13 @@ This document tracks known security vulnerabilities that have been assessed and 
   - Denial-of-service advisories only; no code execution or data disclosure.
 - **Future Plan**: Re-evaluate when eslint-config-next, @tailwindcss/typography or the argparse chain publish fixed releases
 
+##### parse5 - Runtime Dependency (via isomorphic-dompurify → jsdom)
+- **Package**: parse5@7.3.0 - [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84) - DoS through incorrect low-surrogate pairing (HIGH)
+- **Status**: The only fixed release is 8.1.1, which is ESM-only. An override was tried and broke every route that loads `jsdom` on Vercel, whose loader rejects `require()` of ES modules (`ERR_REQUIRE_ESM`).
+- **Usage**: Server-side HTML sanitization of invitation templates and checklist descriptions, which are written by signed-in planners and couples, not by guests.
+- **Risk Assessment**: Denial of service only; no code execution or data disclosure.
+- **Future Plan**: Upgrade when jsdom can be loaded with a fixed parse5 on Vercel
+
 ### Recently Fixed
 
 #### 2026-12-10
