@@ -108,6 +108,13 @@ This document tracks known security vulnerabilities that have been assessed and 
   - Denial-of-service advisories only; no code execution or data disclosure.
 - **Future Plan**: Re-evaluate when eslint-config-next, @tailwindcss/typography or the argparse chain publish fixed releases
 
+##### parse5 - Runtime Dependency (via isomorphic-dompurify → jsdom)
+- **Package**: parse5@7.3.0 - [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84) - DoS through incorrect low-surrogate pairing (HIGH)
+- **Status**: The only fixed release is 8.1.1, which is ESM-only. An override was tried and broke every route that loads `jsdom` on Vercel, whose loader rejects `require()` of ES modules (`ERR_REQUIRE_ESM`).
+- **Usage**: Server-side HTML sanitization of invitation templates and checklist descriptions, which are written by signed-in planners and couples, not by guests.
+- **Risk Assessment**: Denial of service only; no code execution or data disclosure.
+- **Future Plan**: Upgrade when jsdom can be loaded with a fixed parse5 on Vercel
+
 ### Recently Fixed
 
 #### 2026-12-24
@@ -117,9 +124,8 @@ This document tracks known security vulnerabilities that have been assessed and 
 - Added or raised `overrides` in `package.json`, checked with the full test suite, a production build, an HTML-to-text conversion and an HTML sanitization:
   - **mysql2** (HIGH): `>=3.24.7`, resolved [GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9) in Prisma CLI tooling
   - **domutils** (HIGH): `^4.1.2`, resolved [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf), [GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w), [GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762), [GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj), [GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp), [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr). `htmlparser2` (via `html-to-text`, used for plain-text emails) asks for 3.x
-  - **parse5** (HIGH): `^8.1.1`, resolved [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84). `jsdom` 26 (via `isomorphic-dompurify`) asks for 7.x
   - **postcss-selector-parser** (MODERATE): `^6.1.6`, resolved [GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738)
-  - domutils and parse5 are now ESM-only and loaded with `require()`, which needs Node 20.19 or later
+  - domutils 4 is ESM-only. That is safe here because Next.js bundles it; do not do the same for dependencies of `jsdom`, which is loaded with `require()` at runtime
 
 #### 2026-12-10
 - Raised two `overrides` in `package.json`:
