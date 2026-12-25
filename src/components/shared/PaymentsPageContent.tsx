@@ -14,6 +14,7 @@ import { useTranslations, useFormatter } from 'next-intl';
 import { PaymentList, type PaymentItem } from '@/components/admin/PaymentList';
 import { PaymentForm, type PaymentFormValues } from '@/components/admin/PaymentForm';
 import { GiftSummaryCards } from '@/components/shared/GiftSummaryCards';
+import { PHYSICAL_GIFT } from '@/lib/payments/methods';
 import type { GiftSummary } from '@/types/api';
 import type { GiftStatus } from '@/types/models';
 
@@ -252,10 +253,11 @@ export function PaymentsPageContent({ apiPaths, isReadOnly, header }: PaymentsPa
   };
 
   const handleDelete = async (payment: PaymentItem) => {
-    const message = t('admin.payments.deleteConfirm', {
-      amount: formatCurrency(payment.amount),
-      family: payment.family.name,
-    });
+    const family = payment.family.name;
+    const message =
+      payment.payment_method === PHYSICAL_GIFT
+        ? t('admin.payments.deletePhysicalConfirm', { family })
+        : t('admin.payments.deleteConfirm', { amount: formatCurrency(payment.amount), family });
     if (!window.confirm(message)) return;
 
     try {
