@@ -8,7 +8,12 @@
 
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { GIFT_METHODS, DEFAULT_GIFT_METHOD, type GiftMethod } from '@/lib/payments/methods';
+import {
+  GIFT_METHODS,
+  DEFAULT_GIFT_METHOD,
+  PHYSICAL_GIFT,
+  type GiftMethod,
+} from '@/lib/payments/methods';
 
 interface Family {
   id: string;
@@ -34,13 +39,14 @@ interface PaymentFormProps {
 export function PaymentForm({ families, initialValues, onSubmit, onCancel }: PaymentFormProps) {
   const t = useTranslations();
   const [familyId, setFamilyId] = useState(initialValues?.family_id ?? '');
-  const [amount, setAmount] = useState(initialValues ? String(initialValues.amount) : '');
+  const [amount, setAmount] = useState(initialValues?.amount ? String(initialValues.amount) : '');
   const [transactionDate, setTransactionDate] = useState(
     (initialValues?.transaction_date ?? new Date().toISOString()).split('T')[0]
   );
   const [method, setMethod] = useState<GiftMethod>(
     initialValues?.payment_method ?? DEFAULT_GIFT_METHOD
   );
+  const isPhysical = method === PHYSICAL_GIFT;
   const [referenceCode, setReferenceCode] = useState(initialValues?.reference_code_used ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,8 +60,8 @@ export function PaymentForm({ families, initialValues, onSubmit, onCancel }: Pay
       return;
     }
 
-    const amountNum = parseFloat(amount);
-    if (isNaN(amountNum) || amountNum <= 0) {
+    const amountNum = isPhysical ? 0 : parseFloat(amount);
+    if (!isPhysical && (isNaN(amountNum) || amountNum <= 0)) {
       setError(t('common.validation.number'));
       return;
     }
@@ -102,27 +108,6 @@ export function PaymentForm({ families, initialValues, onSubmit, onCancel }: Pay
           </select>
         </div>
 
-        {/* Amount */}
-        <div>
-          <label htmlFor="amount" className="block text-sm font-medium text-gray-700 mb-1">
-            {t('admin.payments.currencyAmount', { currency: 'EUR' })} *
-          </label>
-          <div className="relative">
-            <span className="absolute left-3 top-2 text-gray-500">€</span>
-            <input
-              type="number"
-              id="amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              min="0.01"
-              step="0.01"
-              placeholder="0.00"
-              className="w-full pl-8 pr-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 sm:text-sm bg-white text-gray-900"
-              required
-            />
-          </div>
-        </div>
-
         {/* Payment Method */}
         <div>
           <label htmlFor="payment_method" className="block text-sm font-medium text-gray-700 mb-1">
@@ -140,6 +125,34 @@ export function PaymentForm({ families, initialValues, onSubmit, onCancel }: Pay
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Amount */}
+        <div>
+          <label htmlFor="amount" className="block text-sm font-medium text-gray-700 mb-1">
+            {t('admin.payments.currencyAmount', { currency: 'EUR' })}{isPhysical ? '' : ' *'}
+          </label>
+          <div className="relative">
+            <span className="absolute left-3 top-2 text-gray-500">€</span>
+            <input
+              type="number"
+              id="amount"
+              value={isPhysical ? '0' : amount}
+              onChange={(e) => setAmount(e.target.value)}
+              min={isPhysical ? '0' : '0.01'}
+              step="0.01"
+              placeholder="0.00"
+              className="w-full pl-8 pr-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 sm:text-sm bg-white text-gray-900 disabled:bg-gray-100 disabled:text-gray-500"
+              required
+              disabled={isPhysical}
+              aria-describedby={isPhysical ? 'amount_hint' : undefined}
+            />
+          </div>
+          {isPhysical && (
+            <p id="amount_hint" className="mt-1 text-xs text-gray-600">
+              {t('admin.payments.physicalGiftHint')}
+            </p>
+          )}
         </div>
 
         {/* Transaction Date */}

@@ -2,12 +2,16 @@
  * @jest-environment node
  */
 import { prisma } from '@/lib/db/prisma';
-import { updatePaymentHandler, deletePaymentHandler } from '@/lib/payments/api-handlers';
+import {
+  recordPaymentHandler,
+  updatePaymentHandler,
+  deletePaymentHandler,
+} from '@/lib/payments/api-handlers';
 import { invalidateStatsForWedding } from '@/lib/guests/api-handlers';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
-    gift: { findFirst: jest.fn(), update: jest.fn(), deleteMany: jest.fn() },
+    gift: { create: jest.fn(), findFirst: jest.fn(), update: jest.fn(), deleteMany: jest.fn() },
     family: { findFirst: jest.fn() },
     trackingEvent: { create: jest.fn() },
   },
@@ -15,7 +19,7 @@ jest.mock('@/lib/db/prisma', () => ({
 jest.mock('@/lib/guests/api-handlers', () => ({ invalidateStatsForWedding: jest.fn() }));
 
 const db = prisma as unknown as {
-  gift: Record<'findFirst' | 'update' | 'deleteMany', jest.Mock>;
+  gift: Record<'create' | 'findFirst' | 'update' | 'deleteMany', jest.Mock>;
   family: { findFirst: jest.Mock };
   trackingEvent: { create: jest.Mock };
 };
@@ -38,10 +42,57 @@ beforeEach(() => {
   jest.clearAllMocks();
   db.gift.findFirst.mockResolvedValue(gift);
   db.gift.update.mockImplementation(({ data }) => Promise.resolve({ ...gift, ...data }));
+  db.gift.create.mockImplementation(({ data }) => Promise.resolve({ ...gift, ...data }));
   db.gift.deleteMany.mockResolvedValue({ count: 1 });
 });
 
+describe('recordPaymentHandler', () => {
+  const body = { family_id: FAMILY_A, transaction_date: new Date().toISOString() };
+  beforeEach(() => db.family.findFirst.mockResolvedValue({ id: FAMILY_A }));
+
+  it.each([undefined, 0, 80])('stores a physical gift with amount 0 (sent: %s)', async (amount) => {
+    const response = await recordPaymentHandler(
+      'w1', { ...body, amount, payment_method: 'PHYSICAL_GIFT' }, 'admin',
+    );
+
+    expect(response.status).toBe(201);
+    expect(db.gift.create.mock.calls[0][0].data).toMatchObject({
+      amount: 0,
+      payment_method: 'PHYSICAL_GIFT',
+    });
+  });
+
+  it.each([undefined, 0, -5])('still requires a positive amount for money (sent: %s)', async (amount) => {
+    await expect(
+      recordPaymentHandler('w1', { ...body, amount, payment_method: 'CASH' }, 'admin'),
+    ).rejects.toThrow();
+    expect(db.gift.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('updatePaymentHandler', () => {
+  it('clears the amount when a gift becomes physical', async () => {
+    await updatePaymentHandler('w1', 'g1', { payment_method: 'PHYSICAL_GIFT' }, 'admin');
+
+    expect(db.gift.update.mock.calls[0][0].data).toMatchObject({ amount: 0 });
+  });
+
+  it('needs an amount to turn a physical gift into money', async () => {
+    db.gift.findFirst.mockResolvedValue({ ...gift, amount: 0, payment_method: 'PHYSICAL_GIFT' });
+
+    await expect(
+      updatePaymentHandler('w1', 'g1', { payment_method: 'CASH' }, 'admin'),
+    ).rejects.toThrow();
+    expect(db.gift.update).not.toHaveBeenCalled();
+  });
+
+  it('changes the status of a physical gift without touching its amount', async () => {
+    db.gift.findFirst.mockResolvedValue({ ...gift, amount: 0, payment_method: 'PHYSICAL_GIFT' });
+    await updatePaymentHandler('w1', 'g1', { status: 'RECEIVED' }, 'admin');
+
+    expect(db.gift.update.mock.calls[0][0].data).toEqual({ status: 'RECEIVED' });
+  });
+
   it('returns 404 for a gift of another wedding', async () => {
     db.gift.findFirst.mockResolvedValue(null);
     const response = await updatePaymentHandler('w2', 'g1', { amount: 5 }, 'admin');

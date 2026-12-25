@@ -209,6 +209,7 @@ Manage wedding service providers (venue, catering, photography, music, etc.):
 Track wedding gifts:
 - Automated mode: Each family gets a unique reference code for bank transfers.
 - Manual mode: Manually record gifts received.
+- Physical gifts: choose "Physical gift" as the payment method. No amount is needed; the family counts as having given, but the gift is left out of averages.
 - Mark gifts as received or confirmed.
 - Filter by attending/not attending families.
 

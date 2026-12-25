@@ -2038,6 +2038,8 @@
       "editTitle": "Geschenk bearbeiten",
       "saving": "Wird gespeichert...",
       "deleteConfirm": "Das Geschenk über {amount} von {family} löschen? Dies kann nicht rückgängig gemacht werden.",
+      "deletePhysicalConfirm": "Das Sachgeschenk von {family} löschen? Dies kann nicht rückgängig gemacht werden.",
+      "physicalGiftHint": "Ein Sachgeschenk braucht keinen Betrag: Es zählt als Geschenk, fließt aber nicht in den Durchschnitt ein.",
       "summary": {
         "total": "Insgesamt erfasst",
         "progressTitle": "Wer geschenkt hat (Zusagen)",
@@ -2052,7 +2054,7 @@
         "attending": "Kommen",
         "declined": "Kommen nicht",
         "unconfirmed": "Noch offen",
-        "averagesNote": "Der Durchschnitt zählt nur Familien, die geschenkt haben. Bei zugesagten Familien zählen nur die Gäste, die kommen.",
+        "averagesNote": "Der Durchschnitt zählt nur Familien, die geschenkt haben. Bei zugesagten Familien zählen nur die Gäste, die kommen. Sachgeschenke fließen nicht in den Durchschnitt ein.",
         "splitByMethod": "Nach Zahlungsart aufschlüsseln",
         "givingFamilies": "Schenkende Familien",
         "pendingIncluded": "Davon {amount} noch ausstehend"
@@ -2063,7 +2065,8 @@
         "BANK_TRANSFER": "Banküberweisung",
         "BIZUM": "Bizum",
         "REVOLUT": "Revolut",
-        "PAYPAL": "PayPal"
+        "PAYPAL": "PayPal",
+        "PHYSICAL_GIFT": "Sachgeschenk"
       },
       "referencePlaceholder": "z. B. REF-12345",
       "errors": {

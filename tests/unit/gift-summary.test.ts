@@ -47,6 +47,28 @@ describe('buildGiftSummary', () => {
     expect(summary.pendingAmount).toBe(100.1);
   });
 
+  it('counts physical gifts as given but leaves them out of the averages', () => {
+    const { attending, byMethod } = buildGiftSummary(
+      [family('a', true, true), family('b', true), family('c', true), family('d', true)],
+      [
+        { family_id: 'a', amount: 100, payment_method: 'CASH', status: 'CONFIRMED' },
+        { family_id: 'a', amount: 0, payment_method: 'PHYSICAL_GIFT', status: 'CONFIRMED' },
+        { family_id: 'b', amount: 0, payment_method: 'PHYSICAL_GIFT', status: 'PENDING' },
+        { family_id: 'c', amount: 50, payment_method: 'BIZUM', status: 'CONFIRMED' },
+      ],
+    );
+
+    expect(attending).toMatchObject({
+      families: 4,
+      givingFamilies: 3,
+      givingGuests: 4,
+      totalAmount: 150,
+      averagePerFamily: 75,
+      averagePerGuest: 50,
+    });
+    expect(byMethod.find((m) => m.method === 'PHYSICAL_GIFT')?.attending.givingFamilies).toBe(2);
+  });
+
   it('totals every gift and returns zero averages for empty groups', () => {
     expect(summary.totalAmount).toBe(210.3);
     expect(summary.unconfirmed).toMatchObject({ families: 1, averagePerFamily: 0 });

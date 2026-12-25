@@ -7,6 +7,7 @@
 
 import { Fragment, useState } from 'react';
 import { useTranslations, useFormatter } from 'next-intl';
+import { PHYSICAL_GIFT } from '@/lib/payments/methods';
 import type { GiftBreakdown, GiftGroupStats, GiftSummary } from '@/types/api';
 
 export function GiftSummaryCards({ summary }: { summary: GiftSummary }) {
@@ -33,12 +34,12 @@ export function GiftSummaryCards({ summary }: { summary: GiftSummary }) {
     </div>
   );
 
-  const groupRows = (breakdown: GiftBreakdown) => {
+  const groupRows = (breakdown: GiftBreakdown, amount: (value: number) => string = money) => {
     const rows: [string, GiftGroupStats][] = [
       [t('attending'), breakdown.attending],
       [t('declined'), breakdown.declined],
     ];
-    // Only shown when it holds money, so that the rows add up to the total
+    // Only shown when it holds gifts, so that the rows add up to the total
     if (breakdown.unconfirmed.givingFamilies > 0) {
       rows.push([t('unconfirmed'), breakdown.unconfirmed]);
     }
@@ -47,9 +48,9 @@ export function GiftSummaryCards({ summary }: { summary: GiftSummary }) {
       <tr key={label}>
         <td className="py-2 pr-4">{label}</td>
         <td className="py-2 px-4 text-right">{stats.givingFamilies}</td>
-        <td className="py-2 px-4 text-right">{money(stats.averagePerFamily)}</td>
-        <td className="py-2 px-4 text-right">{money(stats.averagePerGuest)}</td>
-        <td className="py-2 pl-4 text-right font-semibold">{money(stats.totalAmount)}</td>
+        <td className="py-2 px-4 text-right">{amount(stats.averagePerFamily)}</td>
+        <td className="py-2 px-4 text-right">{amount(stats.averagePerGuest)}</td>
+        <td className="py-2 pl-4 text-right font-semibold">{amount(stats.totalAmount)}</td>
       </tr>
     ));
   };
@@ -99,17 +100,20 @@ export function GiftSummaryCards({ summary }: { summary: GiftSummary }) {
           </thead>
           <tbody className="divide-y divide-gray-100 text-gray-900">
             {splitByMethod
-              ? summary.byMethod.map((breakdown) => (
-                  <Fragment key={breakdown.method}>
-                    <tr className="bg-gray-50 font-semibold">
-                      <td colSpan={4} className="py-2 pr-4">
-                        {tMethod(breakdown.method)}
-                      </td>
-                      <td className="py-2 pl-4 text-right">{money(breakdown.totalAmount)}</td>
-                    </tr>
-                    {groupRows(breakdown)}
-                  </Fragment>
-                ))
+              ? summary.byMethod.map((breakdown) => {
+                  const amount = breakdown.method === PHYSICAL_GIFT ? () => '–' : money;
+                  return (
+                    <Fragment key={breakdown.method}>
+                      <tr className="bg-gray-50 font-semibold">
+                        <td colSpan={4} className="py-2 pr-4">
+                          {tMethod(breakdown.method)}
+                        </td>
+                        <td className="py-2 pl-4 text-right">{amount(breakdown.totalAmount)}</td>
+                      </tr>
+                      {groupRows(breakdown, amount)}
+                    </Fragment>
+                  );
+                })
               : groupRows(summary)}
           </tbody>
         </table>

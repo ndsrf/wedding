@@ -114,7 +114,7 @@ preferred_language TEXT, invited_at TIMESTAMP, last_login_at TIMESTAMP
 ### gifts
 id TEXT PK, family_id TEXT FK→families, wedding_id TEXT (**ALWAYS filter this with $1**),
 amount DECIMAL, reference_code_used TEXT, auto_matched BOOLEAN,
-payment_method TEXT (CASH/BANK_TRANSFER/BIZUM/REVOLUT/PAYPAL; how the gift was received),
+payment_method TEXT (CASH/BANK_TRANSFER/BIZUM/REVOLUT/PAYPAL/PHYSICAL_GIFT; how the gift was received. PHYSICAL_GIFT is an object with amount 0: exclude it from average amounts, include it when checking who has given),
 status TEXT (PENDING/RECEIVED/CONFIRMED), transaction_date TIMESTAMP, created_at TIMESTAMP
 **NOTE: JOIN with families to get family name.**
 
@@ -680,7 +680,7 @@ id TEXT PK, wedding_id TEXT FK→weddings, name TEXT, email TEXT, preferred_lang
 ### gifts
 id TEXT PK, family_id TEXT FK→families, wedding_id TEXT FK→weddings,
 amount DECIMAL, status TEXT (PENDING/RECEIVED/CONFIRMED),
-payment_method TEXT (CASH/BANK_TRANSFER/BIZUM/REVOLUT/PAYPAL; how the gift was received)
+payment_method TEXT (CASH/BANK_TRANSFER/BIZUM/REVOLUT/PAYPAL/PHYSICAL_GIFT; how the gift was received. PHYSICAL_GIFT is an object with amount 0: exclude it from average amounts, include it when checking who has given)
 **NOTE: Scope via JOIN weddings w ON g.wedding_id = w.id WHERE w.planner_id = $1**
 
 ### checklist_tasks
@@ -743,7 +743,7 @@ id TEXT PK, wedding_id TEXT FK→weddings, name TEXT, order INT
 id TEXT PK, wedding_id TEXT FK→weddings, family_id TEXT FK→families,
 amount DECIMAL, status TEXT (PENDING/RECEIVED/CONFIRMED),
 transaction_date TIMESTAMP, auto_matched BOOLEAN, created_at TIMESTAMP,
-payment_method TEXT (CASH/BANK_TRANSFER/BIZUM/REVOLUT/PAYPAL; how the gift was received)
+payment_method TEXT (CASH/BANK_TRANSFER/BIZUM/REVOLUT/PAYPAL/PHYSICAL_GIFT; how the gift was received. PHYSICAL_GIFT is an object with amount 0: exclude it from average amounts, include it when checking who has given)
 **NOTE: Scope via JOIN weddings w ON g.wedding_id = w.id WHERE w.planner_id = $1**
 
 ### quotes

@@ -2038,6 +2038,8 @@
       "editTitle": "Modifier le cadeau",
       "saving": "Enregistrement...",
       "deleteConfirm": "Supprimer le cadeau de {amount} de {family} ? Cette action est irréversible.",
+      "deletePhysicalConfirm": "Supprimer le cadeau physique de {family} ? Cette action est irréversible.",
+      "physicalGiftHint": "Un cadeau physique n’a pas besoin de montant : il compte comme cadeau offert, mais n’entre pas dans les moyennes.",
       "summary": {
         "total": "Total enregistré",
         "progressTitle": "Qui a offert un cadeau (parmi les présents)",
@@ -2052,7 +2054,7 @@
         "attending": "Présents",
         "declined": "Absents",
         "unconfirmed": "Non confirmés",
-        "averagesNote": "Les moyennes ne comptent que les familles ayant offert un cadeau. Pour les familles présentes, seuls les invités qui viennent sont comptés.",
+        "averagesNote": "Les moyennes ne comptent que les familles ayant offert un cadeau. Pour les familles présentes, seuls les invités qui viennent sont comptés. Les cadeaux physiques n’entrent pas dans les moyennes.",
         "splitByMethod": "Séparer par mode de paiement",
         "givingFamilies": "Familles donatrices",
         "pendingIncluded": "Dont {amount} en attente"
@@ -2063,7 +2065,8 @@
         "BANK_TRANSFER": "Virement bancaire",
         "BIZUM": "Bizum",
         "REVOLUT": "Revolut",
-        "PAYPAL": "PayPal"
+        "PAYPAL": "PayPal",
+        "PHYSICAL_GIFT": "Cadeau physique"
       },
       "referencePlaceholder": "ex. REF-12345",
       "errors": {

@@ -2366,6 +2366,8 @@
       "editTitle": "Edit Gift",
       "saving": "Saving...",
       "deleteConfirm": "Delete the gift of {amount} from {family}? This cannot be undone.",
+      "deletePhysicalConfirm": "Delete the physical gift from {family}? This cannot be undone.",
+      "physicalGiftHint": "A physical gift needs no amount: it counts as a gift given but is left out of the averages.",
       "summary": {
         "total": "Total recorded",
         "progressTitle": "Who has given (attending)",
@@ -2380,7 +2382,7 @@
         "attending": "Attending",
         "declined": "Not attending",
         "unconfirmed": "Not yet confirmed",
-        "averagesNote": "Averages only count families that have given a gift. For attending families, only the guests who are coming are counted.",
+        "averagesNote": "Averages only count families that have given a gift. For attending families, only the guests who are coming are counted. Physical gifts are left out of the averages.",
         "splitByMethod": "Split by payment method",
         "givingFamilies": "Families giving",
         "pendingIncluded": "Includes {amount} still pending"
@@ -2391,7 +2393,8 @@
         "BANK_TRANSFER": "Bank transfer",
         "BIZUM": "Bizum",
         "REVOLUT": "Revolut",
-        "PAYPAL": "PayPal"
+        "PAYPAL": "PayPal",
+        "PHYSICAL_GIFT": "Physical gift"
       },
       "referencePlaceholder": "e.g. REF-12345",
       "errors": {

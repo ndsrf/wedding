@@ -2038,6 +2038,8 @@
       "editTitle": "Modifica regalo",
       "saving": "Salvataggio...",
       "deleteConfirm": "Eliminare il regalo di {amount} di {family}? L’operazione non può essere annullata.",
+      "deletePhysicalConfirm": "Eliminare il regalo fisico di {family}? L’operazione non può essere annullata.",
+      "physicalGiftHint": "Un regalo fisico non richiede un importo: conta come regalo fatto, ma non rientra nelle medie.",
       "summary": {
         "total": "Totale registrato",
         "progressTitle": "Chi ha fatto un regalo (tra i partecipanti)",
@@ -2052,7 +2054,7 @@
         "attending": "Partecipano",
         "declined": "Non partecipano",
         "unconfirmed": "Da confermare",
-        "averagesNote": "Le medie contano solo le famiglie che hanno fatto un regalo. Per chi partecipa si contano solo gli invitati presenti.",
+        "averagesNote": "Le medie contano solo le famiglie che hanno fatto un regalo. Per chi partecipa si contano solo gli invitati presenti. I regali fisici non rientrano nelle medie.",
         "splitByMethod": "Separa per metodo di pagamento",
         "givingFamilies": "Famiglie con regalo",
         "pendingIncluded": "Di cui {amount} in attesa"
@@ -2063,7 +2065,8 @@
         "BANK_TRANSFER": "Bonifico bancario",
         "BIZUM": "Bizum",
         "REVOLUT": "Revolut",
-        "PAYPAL": "PayPal"
+        "PAYPAL": "PayPal",
+        "PHYSICAL_GIFT": "Regalo fisico"
       },
       "referencePlaceholder": "es. REF-12345",
       "errors": {

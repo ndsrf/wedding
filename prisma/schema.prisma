@@ -1071,6 +1071,7 @@ enum PaymentMethod {
   PAYPAL
   BIZUM
   REVOLUT
+  PHYSICAL_GIFT // Only for gifts: an object, stored with amount 0
   OTHER
 }
 

@@ -154,7 +154,7 @@ export default function PaymentInfo({ token, paymentMode, invStyle }: PaymentInf
                   {getStatusLabel(paymentInfo.payment_status)}
                 </span>
               </p>
-              {paymentInfo.amount_paid && (
+              {paymentInfo.amount_paid !== null && paymentInfo.amount_paid > 0 && (
                 <p className="text-base mt-1" style={{ color: tc + 'bb' }}>
                   {t('admin.payments.amount')}: €{paymentInfo.amount_paid.toFixed(2)}
                 </p>

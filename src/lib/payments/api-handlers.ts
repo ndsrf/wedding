@@ -19,10 +19,10 @@ import type {
   UpdatePaymentResponse,
 } from '@/types/api';
 import { API_ERROR_CODES } from '@/types/api';
-import type { Prisma } from '@prisma/client';
+import type { PaymentMethod, Prisma } from '@prisma/client';
 import { invalidateStatsForWedding } from '@/lib/guests/api-handlers';
 import { buildGiftSummary } from './summary';
-import { GIFT_METHODS, DEFAULT_GIFT_METHOD, type GiftMethod } from './methods';
+import { GIFT_METHODS, DEFAULT_GIFT_METHOD, PHYSICAL_GIFT, type GiftMethod } from './methods';
 
 // ============================================================================
 // SHARED ERROR HANDLER
@@ -93,6 +93,13 @@ function rejectInvalidDate(transactionDate: Date): NextResponse | null {
   }
 
   return error ? NextResponse.json({ success: false, error } satisfies APIResponse, { status: 400 }) : null;
+}
+
+const positiveAmountSchema = z.object({ amount: z.number().positive('Amount must be positive') });
+
+/** Physical gifts are not valued, so they are stored as 0; any other gift needs a positive amount */
+function resolveGiftAmount(method: PaymentMethod, amount: number | undefined): number {
+  return method === PHYSICAL_GIFT ? 0 : positiveAmountSchema.parse({ amount }).amount;
 }
 
 /**
@@ -216,7 +223,7 @@ export async function listPaymentsHandler(
 
 const recordPaymentSchema = z.object({
   family_id: z.string().uuid(),
-  amount: z.number().positive('Amount must be positive'),
+  amount: z.number().nonnegative().optional(), // see resolveGiftAmount
   transaction_date: z.string().datetime(),
   payment_method: z.enum(GIFT_METHODS).default(DEFAULT_GIFT_METHOD),
   reference_code_used: z.string().nullish(),
@@ -228,6 +235,7 @@ export async function recordPaymentHandler(
   actorId: string,
 ): Promise<NextResponse> {
   const validatedData = recordPaymentSchema.parse(body);
+  const amount = resolveGiftAmount(validatedData.payment_method, validatedData.amount);
 
   const family = await prisma.family.findFirst({
     where: { id: validatedData.family_id, wedding_id: weddingId },
@@ -249,7 +257,7 @@ export async function recordPaymentHandler(
     data: {
       family_id: validatedData.family_id,
       wedding_id: weddingId,
-      amount: validatedData.amount,
+      amount,
       payment_method: validatedData.payment_method,
       reference_code_used: validatedData.reference_code_used,
       auto_matched: false,
@@ -265,7 +273,7 @@ export async function recordPaymentHandler(
       event_type: 'PAYMENT_RECEIVED',
       metadata: {
         admin_id: actorId,
-        amount: validatedData.amount,
+        amount,
         manual_entry: true,
       },
       admin_triggered: true,
@@ -289,7 +297,7 @@ export async function recordPaymentHandler(
 const updatePaymentSchema = z.object({
   status: z.enum(['PENDING', 'RECEIVED', 'CONFIRMED']).optional(),
   family_id: z.string().uuid().optional(),
-  amount: z.number().positive('Amount must be positive').optional(),
+  amount: z.number().nonnegative().optional(), // see resolveGiftAmount
   transaction_date: z.string().datetime().optional(),
   payment_method: z.enum(GIFT_METHODS).optional(),
   reference_code_used: z.string().nullable().optional(),
@@ -353,7 +361,12 @@ export async function updatePaymentHandler(
 
   if (validatedData.status) updateData.status = validatedData.status;
   if (validatedData.payment_method) updateData.payment_method = validatedData.payment_method;
-  if (validatedData.amount) updateData.amount = validatedData.amount;
+  if (validatedData.amount !== undefined || validatedData.payment_method) {
+    updateData.amount = resolveGiftAmount(
+      validatedData.payment_method ?? existingPayment.payment_method,
+      validatedData.amount ?? Number(existingPayment.amount),
+    );
+  }
   if (validatedData.transaction_date) {
     const transactionDate = new Date(validatedData.transaction_date);
     const invalidDate = rejectInvalidDate(transactionDate);

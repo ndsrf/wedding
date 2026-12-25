@@ -99,7 +99,7 @@ This document tracks known security vulnerabilities that have been assessed and 
 ##### braces, postcss-selector-parser, sprintf-js - Transitive Dev/Build Dependencies
 - **Packages**:
   - braces@3.0.3 (via eslint-config-next → fast-glob → micromatch) - [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) - Stack exhaustion DoS via deeply nested patterns (HIGH)
-  - postcss-selector-parser@6.0.10 (via @tailwindcss/typography) - [GHSA-rj75-hqrm-r3gf](https://github.com/advisories/GHSA-rj75-hqrm-r3gf) - Quadratic complexity CPU exhaustion (MODERATE)
+  - postcss-selector-parser@6.1.6 (via @tailwindcss/typography) - [GHSA-rj75-hqrm-r3gf](https://github.com/advisories/GHSA-rj75-hqrm-r3gf) - Quadratic complexity CPU exhaustion (MODERATE)
   - sprintf-js@1.0.3 (via argparse → js-yaml, mammoth, gray-matter) - [GHSA-hp3w-g68c-fv3c](https://github.com/advisories/GHSA-hp3w-g68c-fv3c) - DoS via unbounded precision specifiers (MODERATE)
 - **Status**: No non-breaking fix. For braces and sprintf-js the advisory lists no patched version. The postcss-selector-parser fix is 7.x, which `@tailwindcss/typography` does not support. npm overrides were tested and do not clear the advisories.
 - **Usage**: Build-time tooling (ESLint, Tailwind CSS) and argparse's internal CLI/error formatting. None of these process user-supplied input at runtime.
@@ -116,6 +116,16 @@ This document tracks known security vulnerabilities that have been assessed and 
 - **Future Plan**: Upgrade when jsdom can be loaded with a fixed parse5 on Vercel
 
 ### Recently Fixed
+
+#### 2026-12-24
+- Ran `npm audit fix`:
+  - **axios** (HIGH): resolved [GHSA-6746-99mh-37fc](https://github.com/advisories/GHSA-6746-99mh-37fc) and [GHSA-26pv-57r2-4g6r](https://github.com/advisories/GHSA-26pv-57r2-4g6r)
+  - **es-toolkit** (HIGH): resolved [GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877)
+- Added or raised `overrides` in `package.json`, checked with the full test suite, a production build, an HTML-to-text conversion and an HTML sanitization:
+  - **mysql2** (HIGH): `>=3.24.7`, resolved [GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9) in Prisma CLI tooling
+  - **domutils** (HIGH): `^4.1.2`, resolved [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf), [GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w), [GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762), [GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj), [GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp), [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr). `htmlparser2` (via `html-to-text`, used for plain-text emails) asks for 3.x
+  - **postcss-selector-parser** (MODERATE): `^6.1.6`, resolved [GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738)
+  - domutils 4 is ESM-only. That is safe here because Next.js bundles it; do not do the same for dependencies of `jsdom`, which is loaded with `require()` at runtime
 
 #### 2026-12-10
 - Raised two `overrides` in `package.json`:
