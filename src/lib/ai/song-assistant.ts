@@ -41,6 +41,7 @@ import { ResourceType } from '@prisma/client';
 import type { Wedding } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { getChatModel } from './provider';
+import { agentTelemetry, errorClass } from './agent/tracing';
 import { checkResourceLimit, recordResourceUsage } from '@/lib/license/usage';
 import { isSpotifyConfigured, findTrack, type SpotifyTrack } from '@/lib/spotify/client';
 import { addSongSuggestionFromChat } from '@/lib/spotify/suggestions';
@@ -241,10 +242,11 @@ async function classifySongMessage(params: {
       model: getChatModel(),
       schema: songIntentSchema,
       prompt: buildClassificationPrompt(message, history),
+      telemetry: agentTelemetry('song-classification'),
     });
     classification = object;
   } catch (error) {
-    console.error('[SONG_ASSISTANT] Classification failed:', error);
+    console.error('[SONG_ASSISTANT] Classification failed:', errorClass(error));
     return { kind: 'not_song' };
   }
 

@@ -8,24 +8,42 @@ export async function register() {
   console.log('[Server] Registering instrumentation with @vercel/otel...');
   
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { registerOTel } = await import('@vercel/otel');
+    const { registerOTel, OTLPHttpProtoTraceExporter } = await import('@vercel/otel');
     const { PrismaInstrumentation } = await import('@prisma/instrumentation');
     const { UndiciInstrumentation } = await import('@opentelemetry/instrumentation-undici');
+    const { SanitizingSpanProcessor, contentFreeTelemetry, errorClass, traceExportSettings } = await import(
+      '@/lib/ai/agent/tracing'
+    );
+
+    // Traces go to HyperDX when HYPERDX_API_KEY is set;
+    // OTEL_EXPORTER_OTLP_ENDPOINT overrides the destination.
+    const { exporter, otlpHeaders } = traceExportSettings(process.env);
+    if (otlpHeaders) process.env.OTEL_EXPORTER_OTLP_HEADERS = otlpHeaders;
 
     registerOTel({
       serviceName: 'wedding-management-app',
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      instrumentations: [new PrismaInstrumentation() as any, new UndiciInstrumentation() as any],
-      // Send traces to HyperDX when API key is configured.
-      // @vercel/otel also respects OTEL_EXPORTER_OTLP_ENDPOINT /
-      // OTEL_EXPORTER_OTLP_HEADERS env vars as an alternative.
-      ...(process.env.HYPERDX_API_KEY && {
-        endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? 'https://in-otel.hyperdx.io',
-        headers: { authorization: process.env.HYPERDX_API_KEY },
-      }),
+      instrumentations: [
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        new PrismaInstrumentation() as any,
+        // Tracing the exporter's own requests would feed spans back into it.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        new UndiciInstrumentation({ ignoreRequestHook: (req) => req.path.endsWith('/v1/traces') }) as any,
+      ],
+      // The sanitizer must stay first: it rewrites spans before "auto" exports them.
+      spanProcessors: [new SanitizingSpanProcessor(), 'auto'],
+      ...(exporter && { traceExporter: new OTLPHttpProtoTraceExporter(exporter) }),
     });
-    
+
     console.log('[Server] ✓ @vercel/otel initialized with Prisma and Undici tracing');
+
+    // AI SDK calls emit no spans until an integration is registered.
+    try {
+      const { registerTelemetry } = await import('ai');
+      const { OpenTelemetry } = await import('@ai-sdk/otel');
+      registerTelemetry(contentFreeTelemetry(new OpenTelemetry()));
+    } catch (error) {
+      console.error('[Server] ✗ AI telemetry registration failed:', errorClass(error));
+    }
 
     // Startup migrations
     try {

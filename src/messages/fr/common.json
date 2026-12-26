@@ -3884,5 +3884,88 @@
   },
   "weddingAssistant": {
     "contactCoupleSuffix": "Pour une réponse plus personnalisée, n'hésitez pas à contacter les mariés directement."
+  },
+  "nupcibotFallbacks": {
+    "timeout": "Désolé, cela a pris trop de temps et je n'ai pas pu terminer. Réessayez, peut-être avec une question plus précise.",
+    "error": "Désolé, un problème est survenu et je n'ai pas pu répondre. Réessayez dans un instant.",
+    "maybeSaved": "Désolé, je n'ai pas pu terminer ma réponse. Certaines modifications ont peut-être déjà été enregistrées : vérifiez avant de refaire la demande.",
+    "pendingApproval": "J'ai préparé une modification qui attend votre approbation. Rien n'a encore été appliqué."
+  },
+  "nupcibotProposals": {
+    "whatsapp": {
+      "instruction": "Répondez OUI {code} pour confirmer ou NON {code} pour annuler. Expire dans {minutes} minutes.",
+      "cannotApprove": "Cette modification ne peut pas être approuvée ici. Rien n'a été appliqué.",
+      "codeReminder": "Une modification attend votre approbation. Pour décider, répondez OUI ou NON suivi de son code à 4 chiffres, une modification par message.",
+      "interrupted": "Désolé, je n'ai pas pu finir de traiter votre message. Certaines modifications ont peut-être déjà été enregistrées : vérifiez avant de le renvoyer.",
+      "ambiguousPhone": "Ce numéro est enregistré pour plusieurs mariages : je ne peux pas savoir de quel mariage il s'agit et je n'ai rien fait. Demandez à votre wedding planner de corriger le numéro."
+    },
+    "titles": {
+      "update_family_rsvp": "Mettre à jour la réponse",
+      "assign_family_to_table": "Attribuer les places",
+      "record_invoice_payment": "Enregistrer un paiement",
+      "generic": "Modification proposée"
+    },
+    "fields": {
+      "payment": "Paiement",
+      "payment_date": "Date de paiement",
+      "method": "Mode de paiement",
+      "reference": "Référence",
+      "outstanding": "Solde restant"
+    },
+    "attendance": {
+      "yes": "présent",
+      "no": "absent",
+      "pending": "en attente"
+    },
+    "table": "Table {number}",
+    "methods": {
+      "CASH": "Espèces",
+      "BANK_TRANSFER": "Virement bancaire",
+      "PAYPAL": "PayPal",
+      "BIZUM": "Bizum",
+      "REVOLUT": "Revolut",
+      "OTHER": "Autre"
+    },
+    "warnings": {
+      "members_not_found": "Introuvables dans cette famille : {names}",
+      "members_not_seatable": "Absents de cette famille ou présence non confirmée : {names}",
+      "overpayment": "Ce paiement dépasse le solde restant de {amount}."
+    },
+    "decisions": {
+      "applied": "La modification a été appliquée.",
+      "alreadyApplied": "Cette modification avait déjà été appliquée.",
+      "rejected": "Annulé. Rien n'a été modifié.",
+      "alreadyRejected": "Cette modification avait déjà été annulée. Rien n'a été modifié.",
+      "expired": "La demande a expiré avant d'être confirmée. Rien n'a été modifié. Redemandez si vous le souhaitez toujours.",
+      "stale": "Rien n'a été modifié, car les données ont changé après la proposition. Veuillez redemander.",
+      "failed": "La modification n'a pas pu être appliquée. Rien n'a été modifié. Veuillez redemander.",
+      "notFound": "Cette demande n'est pas disponible.",
+      "invalidCode": "Code incorrect. Essais restants : {attempts}.",
+      "locked": "Trop de codes incorrects. Cette modification ne peut plus être validée par code."
+    },
+    "stale": {
+      "rsvp_changed": "Rien n'a été modifié : la réponse de cette famille a changé après la proposition. Veuillez redemander.",
+      "seating_changed": "Rien n'a été modifié : la réponse ou le placement de cette famille a changé après la proposition. Veuillez redemander.",
+      "table_changed": "Rien n'a été modifié : la table a changé après la proposition. Veuillez redemander.",
+      "table_full": "Rien n'a été modifié : la table n'a plus assez de places.",
+      "invoice_changed": "Rien n'a été modifié : la facture a changé après la proposition. Veuillez redemander.",
+      "outdated_version": "Rien n'a été modifié : la demande a été créée par une ancienne version de l'application. Veuillez redemander."
+    },
+    "card": {
+      "needsApproval": "Votre accord est requis",
+      "confirm": "Confirmer",
+      "cancel": "Annuler",
+      "confirming": "Confirmation…",
+      "cancelling": "Annulation…",
+      "expiresIn": "Expire dans {time}",
+      "warnings": "Avertissements",
+      "requestError": "Cela n'a pas fonctionné. Veuillez réessayer.",
+      "signInAgain": "Votre session a pris fin. Reconnectez-vous pour décider.",
+      "outcome": "{title} ({subject}) : {message}",
+      "pageTitle": "Approuver une modification",
+      "notFoundTitle": "Demande introuvable",
+      "notFoundBody": "Cette demande n'existe pas ou n'est pas accessible avec votre compte.",
+      "backHome": "Aller à l'accueil"
+    }
   }
 }

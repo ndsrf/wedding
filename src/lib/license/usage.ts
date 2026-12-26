@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db/prisma';
+import { errorClass } from '@/lib/ai/agent/tracing';
 import { ResourceType, Language } from '@prisma/client';
 import { getTranslations } from '@/lib/i18n/server';
 
@@ -52,7 +53,7 @@ export async function recordResourceUsage(params: {
       },
     });
   } catch (error) {
-    console.error(`[USAGE_TRACKING] Failed to record usage for planner ${plannerId}:`, error);
+    console.error(`[USAGE_TRACKING] Failed to record usage for planner ${plannerId}:`, errorClass(error));
     // Don't throw - we don't want to block the actual operation if tracking fails
   }
 }

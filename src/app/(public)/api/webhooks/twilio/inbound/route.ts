@@ -16,13 +16,20 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { validateTwilioSignature } from '@/lib/webhooks/twilio-validator';
 import { generateWeddingReply, type InvitationTemplateContext, type LocationContext, type MenuContext, type ItineraryItemContext } from '@/lib/ai/wedding-assistant';
 import { handleSongRequest, handleCoupleSongRequest } from '@/lib/ai/song-assistant';
-import { getAdminWhatsappHistory, appendAdminWhatsappTurn } from '@/lib/ai/admin-chat-history';
+import { endsWithOpenQuestion, getAdminWhatsappHistory, appendAdminWhatsappTurn } from '@/lib/ai/admin-chat-history';
 import { generateNupciBotReply } from '@/lib/ai/nupcibot';
-import { generateRagReply } from '@/lib/ai/rag-chat';
+import { runTurn } from '@/lib/ai/agent/run-turn';
+import type { PendingApprovalResult } from '@/lib/ai/agent/types';
+import { decideByCode } from '@/lib/ai/proposals';
+import { localizeDecision } from '@/lib/ai/proposals/localize';
+import { isAwaitingCode, maskPendingCodes, parseDecision, wasSentCode, withoutCode } from '@/lib/ai/proposals/whatsapp-decision';
+import { claimMessage, saveReply, type MessageClaim } from '@/lib/ai/proposals/whatsapp-inbox';
+import { buildApprovalMessage, composeReply, whatsappTexts } from '@/lib/ai/proposals/whatsapp-reply';
 import { isVectorEnabled } from '@/lib/db/vector-prisma';
 import { getShortUrlPath } from '@/lib/short-url';
 import { isWeddingDay } from '@/lib/date-formatter';
@@ -31,6 +38,7 @@ import { generateUniqueFilename } from '@/lib/storage';
 import { saveWeddingPhoto } from '@/lib/photos/save-wedding-photo';
 import { t as translate } from '@/lib/i18n/server';
 import type { Language } from '@/lib/i18n/config';
+import { errorClass } from '@/lib/ai/agent/tracing';
 
 export const runtime = 'nodejs';
 
@@ -56,9 +64,10 @@ function emptyTwiML(): NextResponse {
   });
 }
 
-/** TwiML that sends a WhatsApp reply back to the sender */
-function messageTwiML(text: string): NextResponse {
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(text)}</Message></Response>`;
+/** TwiML that sends one or more WhatsApp replies back to the sender */
+function messageTwiML(...texts: string[]): NextResponse {
+  const messages = texts.map((text) => `<Message>${escapeXml(text)}</Message>`).join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><Response>${messages}</Response>`;
   return new NextResponse(xml, {
     status: 200,
     headers: { 'Content-Type': 'text/xml' },
@@ -185,10 +194,145 @@ async function formatNupcibotReplyForWhatsApp(reply: string, language: string): 
 }
 
 // ============================================================================
+// ADMIN MESSAGES (NupciBot)
+// ============================================================================
+
+interface AdminMessage {
+  admin: Prisma.WeddingAdminGetPayload<{ include: { wedding: true } }>;
+  body: string;
+  messageSid: string;
+  receivedAt: number;
+}
+
+/** Answers an admin's message exactly once, however often Twilio delivers it. */
+async function handleAdminMessage(message: AdminMessage): Promise<NextResponse> {
+  const { admin, messageSid } = message;
+  const texts = whatsappTexts(admin.wedding.default_language);
+  if (!messageSid) {
+    console.warn('[TWILIO_INBOUND] Admin message without MessageSid ignored');
+    return emptyTwiML();
+  }
+
+  let claim: MessageClaim;
+  try {
+    claim = await claimMessage(messageSid);
+  } catch (err) {
+    // Nothing has run yet, so here a retry by Twilio is safe and welcome.
+    console.error('[TWILIO_INBOUND] Could not claim message:', errorClass(err));
+    return new NextResponse(null, { status: 503 });
+  }
+  if (claim.status !== 'new') {
+    console.warn('[TWILIO_INBOUND] Duplicate admin message', { messageSid, status: claim.status });
+    if (claim.status === 'answered') return messageTwiML(...claim.messages);
+    return claim.status === 'abandoned' ? messageTwiML(texts.interrupted) : emptyTwiML();
+  }
+
+  let reply: string[];
+  try {
+    reply = await answerAdmin(message);
+  } catch (err) {
+    console.error('[TWILIO_INBOUND] Admin message failed:', errorClass(err));
+    reply = [texts.interrupted];
+  }
+  try {
+    await saveReply(messageSid, reply);
+  } catch (err) {
+    console.error('[TWILIO_INBOUND] Could not store the reply:', errorClass(err));
+  }
+  return messageTwiML(...reply);
+}
+
+async function answerAdmin({ admin, body, receivedAt }: AdminMessage): Promise<string[]> {
+  const language = String(admin.wedding.default_language);
+  console.log('[TWILIO_INBOUND] Sender is wedding admin, routing to NupciBot', {
+    adminId: admin.id,
+    weddingId: admin.wedding_id,
+  });
+
+  // --- Approval decisions, never seen by a model ---------------------------
+  const parsed = parseDecision(body);
+  // A yes/no and a number with no code behind it ("no, 2027") is conversation.
+  if (
+    parsed?.kind === 'decision' &&
+    ((await isAwaitingCode(admin.id)) || (await wasSentCode(admin.id, parsed.code)))
+  ) {
+    const result = await decideByCode(
+      { id: admin.id, role: 'wedding_admin', weddingId: admin.wedding_id, channel: 'whatsapp' },
+      parsed.code,
+      parsed.decision,
+    );
+    const outcome = localizeDecision(result, language);
+    // Awaited, so that the next turn knows what became of the proposal.
+    await appendAdminWhatsappTurn(admin.id, withoutCode(body), outcome);
+    return composeReply(outcome);
+  }
+
+  // Admin WhatsApp messages aren't logged as TrackingEvent (that model
+  // requires a family_id, which an admin message doesn't have), so
+  // reconstruct short-lived history from Redis instead — without it,
+  // a clarifying "which song?" and the guest's next message ("Bohemian
+  // Rhapsody by Queen") would look like two disconnected messages.
+  const stored = await getAdminWhatsappHistory(admin.id);
+  if (
+    parsed?.kind === 'incomplete' &&
+    !(parsed.bare && endsWithOpenQuestion(stored)) &&
+    (await isAwaitingCode(admin.id))
+  ) {
+    return [whatsappTexts(language).codeReminder];
+  }
+
+  const userMessage = await maskPendingCodes(admin.id, body);
+  const history = stored.map(({ role, content }) => ({ role, content }));
+
+  // Give the couple's own song requests the same shortcut guests get
+  // (see handleSongRequest below) — if this message looks like a song
+  // suggestion, handle it directly and skip NupciBot for this turn.
+  let text: string | null = null;
+  let proposals: PendingApprovalResult[] = [];
+  try {
+    const songResult = await handleCoupleSongRequest({ wedding: admin.wedding, message: userMessage, history, language });
+    text = songResult?.replyText ?? null;
+  } catch (err) {
+    console.error('[TWILIO_INBOUND] Couple song assistant failed, falling back to NupciBot:', errorClass(err));
+  }
+
+  if (!text) {
+    if (isVectorEnabled()) {
+      ({ text, proposals } = await runTurn({
+        userMessage,
+        history,
+        language,
+        userName: admin.name,
+        weddingId: admin.wedding_id,
+        plannerId: admin.wedding.planner_id,
+        role: 'wedding_admin',
+        actor: { id: admin.id, channel: 'whatsapp' },
+        startedAt: receivedAt,
+      }));
+    } else {
+      text = await generateNupciBotReply(userMessage, history, language, admin.name, admin.wedding_id);
+    }
+  }
+
+  if (!text && proposals.length === 0) {
+    console.warn('[TWILIO_INBOUND] NupciBot returned no reply for admin', admin.id);
+    return [];
+  }
+
+  // Only the model's own text: the approval codes added below must stay out.
+  void appendAdminWhatsappTurn(admin.id, userMessage, text ?? '', { awaitsApproval: proposals.length > 0 });
+
+  const approvals: string[] = [];
+  for (const proposal of proposals) approvals.push(await buildApprovalMessage(proposal, language));
+  return composeReply(text ? await formatNupcibotReplyForWhatsApp(text, language) : '', approvals);
+}
+
+// ============================================================================
 // WEBHOOK HANDLER
 // ============================================================================
 
 export async function POST(request: NextRequest) {
+  const receivedAt = Date.now();
   try {
     // --- Parse form data -------------------------------------------------
     const formData = await request.formData();
@@ -225,7 +369,6 @@ export async function POST(request: NextRequest) {
     const numMedia = parseInt(params.NumMedia ?? '0', 10);
 
     console.log('[TWILIO_INBOUND] Received message', {
-      from: fromPhone,
       messageSid,
       bodyLength: body.length,
       numMedia,
@@ -240,77 +383,27 @@ export async function POST(request: NextRequest) {
     // Scope to ACTIVE weddings only to prevent cross-tenant information leakage
     // in a multi-tenant system where phone numbers are not globally unique.
     if (body) {
-      const matchingAdmin = await prisma.weddingAdmin.findFirst({
+      const matchingAdmins = await prisma.weddingAdmin.findMany({
         where: {
           phone: fromPhone,
           wedding: { status: 'ACTIVE' },
         },
         include: { wedding: true },
+        // Stable, because pending approvals belong to one admin.
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
       });
 
-      if (matchingAdmin) {
-        console.log('[TWILIO_INBOUND] Sender is wedding admin, routing to NupciBot', {
-          adminId: matchingAdmin.id,
-          weddingId: matchingAdmin.wedding_id,
-        });
+      // The number is the only identity here, and old data may hold duplicates.
+      // Picking a wedding could read or change the wrong one, so do neither.
+      // A couple sharing one phone is fine: both have the same access.
+      if (new Set(matchingAdmins.map((admin) => admin.wedding_id)).size > 1) {
+        console.warn('[TWILIO_INBOUND] Admins of several weddings share the sender number, refusing');
+        const languages = new Set(matchingAdmins.map((admin) => admin.wedding.default_language));
+        return messageTwiML(whatsappTexts(languages.size === 1 ? [...languages][0] : 'EN').ambiguousPhone);
+      }
 
-        const language = String(matchingAdmin.wedding?.default_language ?? 'EN');
-
-        // Admin WhatsApp messages aren't logged as TrackingEvent (that model
-        // requires a family_id, which an admin message doesn't have), so
-        // reconstruct short-lived history from Redis instead — without it,
-        // a clarifying "which song?" and the guest's next message ("Bohemian
-        // Rhapsody by Queen") would look like two disconnected messages.
-        const chatHistory = await getAdminWhatsappHistory(matchingAdmin.id);
-
-        // Give the couple's own song requests the same shortcut guests get
-        // (see handleSongRequest below) — if this message looks like a song
-        // suggestion, handle it directly and skip NupciBot for this turn.
-        let nupcibotReply: string | null = null;
-        if (matchingAdmin.wedding) {
-          try {
-            const songResult = await handleCoupleSongRequest({
-              wedding: matchingAdmin.wedding,
-              message: body,
-              history: chatHistory,
-              language,
-            });
-            nupcibotReply = songResult?.replyText ?? null;
-          } catch (err) {
-            console.error('[TWILIO_INBOUND] Couple song assistant failed, falling back to NupciBot:', err);
-          }
-        }
-
-        if (!nupcibotReply) {
-          if (isVectorEnabled()) {
-            nupcibotReply = await generateRagReply({
-              userMessage: body,
-              history: chatHistory,
-              language,
-              userName: matchingAdmin.name,
-              weddingId: matchingAdmin.wedding_id,
-              role: 'wedding_admin',
-            });
-          } else {
-            nupcibotReply = await generateNupciBotReply(
-              body,
-              chatHistory,
-              language,
-              matchingAdmin.name,
-              matchingAdmin.wedding_id,
-            );
-          }
-        }
-
-        if (!nupcibotReply) {
-          console.warn('[TWILIO_INBOUND] NupciBot returned no reply for admin', matchingAdmin.id);
-          return emptyTwiML();
-        }
-
-        void appendAdminWhatsappTurn(matchingAdmin.id, body, nupcibotReply);
-
-        const whatsappReply = await formatNupcibotReplyForWhatsApp(nupcibotReply, language);
-        return messageTwiML(whatsappReply);
+      if (matchingAdmins.length > 0) {
+        return await handleAdminMessage({ admin: matchingAdmins[0], body, messageSid, receivedAt });
       }
     }
 
@@ -344,7 +437,7 @@ export async function POST(request: NextRequest) {
             });
 
             if (!fetchRes.ok) {
-              console.warn('[TWILIO_INBOUND] Failed to fetch media:', mediaUrl);
+              console.warn('[TWILIO_INBOUND] Failed to fetch media', { messageSid, index: i, status: fetchRes.status });
               continue;
             }
 
@@ -365,10 +458,10 @@ export async function POST(request: NextRequest) {
 
             console.log('[TWILIO_INBOUND] Saved WhatsApp photo to gallery', {
               wedding_id: mediaFamily.wedding_id,
-              family: mediaFamily.name,
+              familyId: mediaFamily.id,
             });
           } catch (err) {
-            console.error('[TWILIO_INBOUND] Error saving WhatsApp photo:', err);
+            console.error('[TWILIO_INBOUND] Error saving WhatsApp photo:', errorClass(err));
           }
         }
       }
@@ -445,10 +538,10 @@ export async function POST(request: NextRequest) {
         });
         messageReceivedEventId = messageEvent.id;
       } catch (err) {
-        console.error('[TWILIO_INBOUND] Failed to track MESSAGE_RECEIVED:', err);
+        console.error('[TWILIO_INBOUND] Failed to track MESSAGE_RECEIVED:', errorClass(err));
       }
     } else {
-      console.warn('[TWILIO_INBOUND] No family found for phone', fromPhone);
+      console.warn('[TWILIO_INBOUND] No family found for sender', { messageSid });
     }
 
     // --- Check AI provider availability ----------------------------------
@@ -483,7 +576,7 @@ export async function POST(request: NextRequest) {
       });
       songReply = songResult?.replyText ?? null;
     } catch (err) {
-      console.error('[TWILIO_INBOUND] Song assistant failed, falling back to FAQ assistant:', err);
+      console.error('[TWILIO_INBOUND] Song assistant failed, falling back to FAQ assistant:', errorClass(err));
     }
 
     let aiReply: string | null = songReply;
@@ -498,7 +591,7 @@ export async function POST(request: NextRequest) {
         const shortPath = await getShortUrlPath(family.id);
         shortRsvpUrl = `${appUrl}${shortPath}`;
       } catch (err) {
-        console.warn('[TWILIO_INBOUND] Failed to generate short URL, will use long URL:', err);
+        console.warn('[TWILIO_INBOUND] Failed to generate short URL, will use long URL:', errorClass(err));
       }
 
       // --- Fetch the active invitation template ----------------------------
@@ -520,7 +613,7 @@ export async function POST(request: NextRequest) {
             invitationTemplate = { design: template.design as unknown as TemplateDesign };
           }
         } catch (err) {
-          console.warn('[TWILIO_INBOUND] Failed to fetch invitation template, proceeding without it:', err);
+          console.warn('[TWILIO_INBOUND] Failed to fetch invitation template, proceeding without it:', errorClass(err));
         }
       }
 
@@ -562,7 +655,7 @@ export async function POST(request: NextRequest) {
           };
         }
       } catch (err) {
-        console.warn('[TWILIO_INBOUND] Failed to fetch tasting menu, proceeding without it:', err);
+        console.warn('[TWILIO_INBOUND] Failed to fetch tasting menu, proceeding without it:', errorClass(err));
       }
 
       // --- Fetch wedding itinerary -----------------------------------------
@@ -588,7 +681,7 @@ export async function POST(request: NextRequest) {
           }));
         }
       } catch (err) {
-        console.warn('[TWILIO_INBOUND] Failed to fetch itinerary, proceeding without it:', err);
+        console.warn('[TWILIO_INBOUND] Failed to fetch itinerary, proceeding without it:', errorClass(err));
       }
 
       aiReply = await generateWeddingReply(
@@ -643,7 +736,7 @@ export async function POST(request: NextRequest) {
           })
         );
       } catch (err) {
-        console.error('[TWILIO_INBOUND] Failed to update MESSAGE_RECEIVED with AI reply after retries:', err);
+        console.error('[TWILIO_INBOUND] Failed to update MESSAGE_RECEIVED with AI reply after retries:', errorClass(err));
       }
     }
 
@@ -665,13 +758,13 @@ export async function POST(request: NextRequest) {
         })
       );
     } catch (err) {
-      console.error('[TWILIO_INBOUND] Failed to track AI_REPLY_SENT after retries:', err);
+      console.error('[TWILIO_INBOUND] Failed to track AI_REPLY_SENT after retries:', errorClass(err));
     }
 
     // --- Return TwiML reply ----------------------------------------------
     return messageTwiML(aiReply);
   } catch (error) {
-    console.error('[TWILIO_INBOUND] Unhandled error:', error);
+    console.error('[TWILIO_INBOUND] Unhandled error:', errorClass(error));
     // Always return 200 + empty TwiML so Twilio does not retry
     return emptyTwiML();
   }

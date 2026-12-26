@@ -12,6 +12,7 @@
  * Returns the created WeddingPhoto row.
  */
 
+import { errorClass } from '@/lib/ai/agent/tracing';
 import { prisma } from '@/lib/db/prisma';
 import { uploadFile, deleteFile } from '@/lib/storage';
 import { uploadToWeddingGooglePhotos } from '@/lib/google-photos/upload-helper';
@@ -71,7 +72,7 @@ export async function saveWeddingPhoto({
       deleteBlobUrl = null;
     }
   } catch (gErr) {
-    console.error(`${logPrefix} Google Photos upload failed, keeping blob URL:`, gErr);
+    console.error(`${logPrefix} Google Photos upload failed, keeping blob URL:`, errorClass(gErr));
     deleteBlobUrl = null;
   }
 
@@ -100,7 +101,7 @@ export async function saveWeddingPhoto({
     } catch (delErr) {
       console.warn(
         `${logPrefix} Failed to delete temp blob after Google Photos upload:`,
-        delErr
+        errorClass(delErr)
       );
     }
   }

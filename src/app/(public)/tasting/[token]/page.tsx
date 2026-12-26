@@ -19,6 +19,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import WeddingSpinner from '@/components/shared/WeddingSpinner';
 import { XMarkIcon, ChevronDownIcon } from '@/components/shared/NavIcons';
 import Footer from '@/components/Footer';
+import { summarizeScores } from '@/lib/tasting/scores';
 
 const LANGUAGES = [
   { code: 'es', label: 'ES' },
@@ -767,8 +768,7 @@ function TastingPageInner({ token, resultsOnly }: { token: string; resultsOnly: 
                       ? dish.scores.map(s => s.participant_id === prev.participant.id ? { ...s, score, notes } : s)
                       : [...dish.scores, { id: 'local', participant_id: prev.participant.id, dish_id: dishId, score, notes, image_url: null, participant: prev.participant }];
                   })();
-              const avg = newScores.length > 0 ? newScores.reduce((sum, s) => sum + s.score, 0) / newScores.length : null;
-              return { ...dish, scores: newScores, average_score: avg !== null ? Math.round(avg * 10) / 10 : null, score_count: newScores.length };
+              return { ...dish, scores: newScores, ...summarizeScores(newScores) };
             }),
           })),
         },

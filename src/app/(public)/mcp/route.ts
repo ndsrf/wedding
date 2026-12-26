@@ -19,8 +19,9 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { validateApiKey, type ApiKeyContext } from '@/lib/auth/api-key';
-import { buildTools } from '@/lib/ai/tools';
-import { getToolDefs } from '@/lib/ai/mcp-tool-defs';
+import { executeTool } from '@/lib/ai/agent/registry';
+import { errorClass } from '@/lib/ai/agent/tracing';
+import { apiKeyToolContext, getToolDefs, withApprovalLink } from '@/lib/ai/mcp-tool-defs';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -35,7 +36,7 @@ interface JsonRpcRequest {
 
 interface Session {
   controller: ReadableStreamDefaultController<Uint8Array>;
-  ctx: ApiKeyContext;
+  apiKey: string;
   pingInterval: ReturnType<typeof setInterval>;
 }
 
@@ -87,35 +88,12 @@ Tables are numbered with fixed capacity. suggest_tables_for_family ranks by: eno
 ## Checklist & Reminders
 Due dates can be absolute (YYYY-MM-DD) or relative (WEDDING_DATE±days).
 
+## Changes that need approval
+RSVP, seating and payment changes are only proposed. The result has an approvalUrl: show it to the user, who signs in and approves or rejects the change there within 15 minutes.
+
 ## Invoices & Providers
 Invoices link to the wedding via quotes or contracts. Providers can be assigned with agreed amounts and payment tracking.
 `.trim();
-
-// ── Tool execution ────────────────────────────────────────────────────────────
-
-async function executeTool(
-  name: string,
-  args: Record<string, unknown>,
-  ctx: ApiKeyContext,
-): Promise<unknown> {
-  const tools = buildTools({
-    weddingId: ctx.wedding_id,
-    plannerId: ctx.planner_id,
-    role: ctx.role,
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tool = (tools as any)[name];
-  if (!tool?.execute) {
-    throw { code: ERR.NOT_FOUND, message: `Unknown tool: ${name}` };
-  }
-
-  return tool.execute(args ?? {}, {
-    toolCallId: 'remote-mcp',
-    messages: [],
-    abortSignal: new AbortController().signal,
-  });
-}
 
 // ── JSON-RPC dispatcher ───────────────────────────────────────────────────────
 
@@ -135,18 +113,17 @@ async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Pr
       return { tools: getToolDefs(ctx) };
 
     case 'tools/call': {
-      const { name, arguments: toolArgs = {} } = params as { name: string; arguments?: Record<string, unknown> };
-      if (!name) throw { code: ERR.INVALID_PARAMS, message: 'tools/call requires params.name' };
-      try {
-        const result = await executeTool(name, toolArgs as Record<string, unknown>, ctx);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message
-          : typeof err === 'object' && err !== null && 'message' in err
-            ? String((err as { message: unknown }).message)
-            : 'Tool execution failed';
-        return { content: [{ type: 'text', text: msg }], isError: true };
+      const { name, arguments: toolArgs } = (params ?? {}) as { name?: unknown; arguments?: unknown };
+      if (!name || typeof name !== 'string') throw { code: ERR.INVALID_PARAMS, message: 'tools/call requires params.name' };
+      const { outcome, output } = await executeTool(name, apiKeyToolContext(ctx), toolArgs);
+      if (outcome === 'ok' || outcome === 'pending_approval' || outcome === 'tool_error') {
+        const result = outcome === 'pending_approval' ? withApprovalLink(output) : output;
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          ...(outcome === 'tool_error' && { isError: true }),
+        };
       }
+      return { content: [{ type: 'text', text: (output as { error: string }).error }], isError: true };
     }
 
     case 'resources/list':
@@ -160,7 +137,7 @@ async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Pr
       };
 
     case 'resources/read': {
-      const { uri } = params as { uri: string };
+      const { uri } = (params ?? {}) as { uri?: string };
       if (uri !== PLATFORM_DOCS_URI) throw { code: ERR.INVALID_PARAMS, message: `Unknown resource: ${uri}` };
       return { contents: [{ uri: PLATFORM_DOCS_URI, mimeType: 'text/markdown', text: PLATFORM_DOCS }] };
     }
@@ -172,12 +149,15 @@ async function dispatch(method: string, params: unknown, ctx: ApiKeyContext): Pr
 
 // ── Auth helper ───────────────────────────────────────────────────────────────
 
-async function authenticate(request: NextRequest): Promise<ApiKeyContext | null> {
+function readApiKey(request: NextRequest): string | null {
   // Accept key from Authorization header OR ?api_key= query param
   const auth = request.headers.get('Authorization');
-  const rawKey = auth?.startsWith('Bearer ')
+  return auth?.startsWith('Bearer ')
     ? auth.slice(7)
-    : new URL(request.url).searchParams.get('api_key') ?? null;
+    : new URL(request.url).searchParams.get('api_key');
+}
+
+async function authenticate(rawKey: string | null): Promise<ApiKeyContext | null> {
   if (!rawKey) return null;
   return validateApiKey(rawKey);
 }
@@ -185,10 +165,11 @@ async function authenticate(request: NextRequest): Promise<ApiKeyContext | null>
 // ── GET — SSE stream or diagnostic ───────────────────────────────────────────
 
 export async function GET(request: NextRequest) {
-  const ctx = await authenticate(request);
+  const apiKey = readApiKey(request);
+  const ctx = await authenticate(apiKey);
   const accept = request.headers.get('Accept') ?? '';
 
-  if (!ctx) {
+  if (!apiKey || !ctx) {
     if (accept.includes('text/event-stream')) {
       return new NextResponse('Unauthorized', { status: 401 });
     }
@@ -215,7 +196,7 @@ export async function GET(request: NextRequest) {
           }
         }, 25_000);
 
-        sessions.set(sessionId, { controller, ctx, pingInterval });
+        sessions.set(sessionId, { controller, apiKey, pingInterval });
 
         // Send the endpoint URL — client will POST messages here
         controller.enqueue(sseChunk('endpoint', JSON.stringify(postUrl)));
@@ -273,7 +254,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const id = body.id ?? null;
 
   // ── SSE session mode ────────────────────────────────────────────────────────
-  // Session was authenticated at GET /mcp time — no need to re-check auth here.
+  // The session id stands in for the key, which is checked again on every
+  // message: a stream can stay open long after the key expired or was deleted.
   const sessionId = new URL(request.url).searchParams.get('sessionId');
   if (sessionId) {
     const session = sessions.get(sessionId);
@@ -284,9 +266,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    const sessionCtx = await authenticate(session.apiKey);
+    if (!sessionCtx) {
+      return NextResponse.json({ error: 'Invalid or expired API key' }, { status: 401 });
+    }
+
     // Dispatch and push response over the SSE stream
     try {
-      const result = await dispatch(body.method, body.params, session.ctx);
+      const result = await dispatch(body.method, body.params, sessionCtx);
       const message = JSON.stringify({ jsonrpc: '2.0', id, result });
       session.controller.enqueue(sseChunk('message', message));
     } catch (err: unknown) {
@@ -300,7 +287,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   // ── Stateless mode (curl testing, simple clients) ───────────────────────────
-  const ctx = await authenticate(request);
+  const ctx = await authenticate(readApiKey(request));
   if (!ctx) {
     return NextResponse.json(
       { jsonrpc: '2.0', id, error: { code: ERR.UNAUTHORIZED, message: 'Authorization: Bearer <api_key> required' } },
@@ -317,7 +304,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const isRpcError = typeof err === 'object' && err !== null && 'code' in err && 'message' in err;
     const code = isRpcError ? Number((err as { code: number }).code) : ERR.INTERNAL;
     const message = isRpcError ? String((err as { message: string }).message) : 'Internal error';
-    console.error('[MCP] dispatch error:', err);
+    if (!isRpcError) console.error(`[MCP] dispatch error: ${errorClass(err)}`);
     return NextResponse.json({ jsonrpc: '2.0', id, error: { code, message } });
   }
 }

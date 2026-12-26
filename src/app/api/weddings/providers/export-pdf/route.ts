@@ -4,10 +4,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getLocale } from 'next-intl/server';
+import { getCurrentUser, hasAnyRole } from '@/lib/auth/middleware';
 import { renderWeddingProvidersPdf } from '@/lib/providers/wedding-providers-pdf';
 
 export async function POST(req: NextRequest) {
   try {
+    if (!hasAnyRole(await getCurrentUser(), ['planner', 'wedding_admin'])) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await req.json();
     const { weddingProviders, plannedGuests, weddingId } = body;
 

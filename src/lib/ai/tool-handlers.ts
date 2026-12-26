@@ -16,14 +16,36 @@ import { createSection, createTask } from '@/lib/checklist/crud';
 import { getWeddingSchedule } from '@/lib/schedule/crud';
 import { computeScheduleWithTimes } from '@/types/schedule';
 import { computeEffectiveStatus } from '@/lib/tasting/status';
-import { recordInvoicePayment } from '@/lib/invoices/service';
+import { createProposal } from '@/lib/ai/proposals/service';
+import { matchMembers, nameContains } from '@/lib/ai/name-match';
+import { COUPLE_SEATS, PAYMENT_METHODS } from '@/lib/ai/proposals/executors';
+import { isScored, summarizeScores } from '@/lib/tasting/scores';
+import type { PaymentPayload, RsvpPayload, SeatingPayload } from '@/lib/ai/proposals/executors';
+import type { AgentActor, PreviewValue } from '@/lib/ai/agent/types';
 
 // ── Context ───────────────────────────────────────────────────────────────────
 
+/**
+ * plannerId is also set for wedding_admin callers (it identifies the planner
+ * behind their wedding, e.g. for knowledge-base scoping), so its presence alone
+ * never proves the caller is a planner. Planner-wide handlers check role too.
+ */
 export interface ToolContext {
   weddingId?: string;
   plannerId?: string;
   role: 'wedding_admin' | 'planner';
+  /** Who is calling. Approval tools refuse to run without it. */
+  actor?: AgentActor;
+}
+
+const NO_ACTOR_ERROR = 'This action needs an identified user and is not available here.';
+
+/** The families a tool call refers to, always inside the given wedding. */
+async function familyWhere(weddingId: string, familyName: string, familyId?: string) {
+  if (familyId) return { wedding_id: weddingId, id: familyId };
+  const families = await prisma.family.findMany({ where: { wedding_id: weddingId }, select: { id: true, name: true } });
+  const ids = families.filter((f) => nameContains(f.name, familyName)).map((f) => f.id);
+  return { wedding_id: weddingId, id: { in: ids } };
 }
 
 // ── Guest List ────────────────────────────────────────────────────────────────
@@ -97,21 +119,20 @@ export async function handleGetGuestsByLabel(ctx: ToolContext, args: { labelName
   };
 }
 
-// ── Update Family RSVP ────────────────────────────────────────────────────────
+// ── Update Family RSVP (approval: creates a proposal, never writes) ───────────
 
 interface MemberUpdate { memberName: string; attending: boolean }
 
 export async function handleUpdateFamilyRsvp(
   ctx: ToolContext,
-  args: { familyName: string; familyId?: string; attending?: boolean; memberUpdates?: MemberUpdate[]; confirm?: boolean },
+  args: { familyName: string; familyId?: string; attending?: boolean; memberUpdates?: MemberUpdate[] },
 ) {
   if (!ctx.weddingId) return { error: 'No wedding context available' };
-  const { familyName, familyId, attending, memberUpdates, confirm } = args;
+  if (!ctx.actor) return { error: NO_ACTOR_ERROR };
+  const { familyName, familyId, attending, memberUpdates } = args;
 
   const families = await prisma.family.findMany({
-    where: familyId
-      ? { wedding_id: ctx.weddingId, id: familyId }
-      : { wedding_id: ctx.weddingId, name: { contains: familyName, mode: 'insensitive' } },
+    where: await familyWhere(ctx.weddingId, familyName, familyId),
     include: { members: { select: { id: true, name: true, attending: true } } },
   });
 
@@ -127,91 +148,111 @@ export async function handleUpdateFamilyRsvp(
   }
 
   const family = families[0];
-  const planned: Array<{ id: string; name: string; attending: boolean }> = [];
+  const planned = new Map<string, boolean>();
   const notFound: string[] = [];
+  const memberList = `The members of "${family.name}" are: ${family.members.map((m) => m.name).join(', ')}.`;
 
   if (memberUpdates && memberUpdates.length > 0) {
-    const memberMap = new Map(family.members.map((m) => [m.name.toLowerCase(), m]));
-    const updatedIds: string[] = [];
-
+    const unclear: string[] = [];
     for (const update of memberUpdates) {
-      const member = memberMap.get(update.memberName.toLowerCase());
-      if (!member) { notFound.push(update.memberName); continue; }
-      planned.push({ id: member.id, name: member.name, attending: update.attending });
-      updatedIds.push(member.id);
+      const matches = matchMembers(family.members, update.memberName);
+      if (matches.length === 0) { notFound.push(update.memberName); continue; }
+      if (matches.length > 1) {
+        unclear.push(`"${update.memberName}" may be ${matches.map((m) => m.name).join(' or ')}`);
+        continue;
+      }
+      const [member] = matches;
+      if (planned.has(member.id) && planned.get(member.id) !== update.attending) {
+        return { error: `"${member.name}" was given as both attending and not attending. Ask which one is right.` };
+      }
+      planned.set(member.id, update.attending);
+    }
+    // Nothing is proposed: a partial change, or the family default, could cover the wrong person.
+    if (unclear.length > 0) {
+      return {
+        status: 'ambiguous',
+        message: `Nothing was proposed. In "${family.name}", ${unclear.join('; ')}. Ask the user who is meant, then call this tool again with full names.`,
+      };
+    }
+
+    // The name may be a misspelled exception to the family-wide answer, which would then hit that person.
+    if (attending !== undefined && notFound.length > 0) {
+      return {
+        error: `Nothing was proposed. Not found in "${family.name}": ${notFound.join(', ')}. ${memberList} Check the names before answering for the rest of the family.`,
+      };
     }
 
     if (attending !== undefined) {
-      for (const m of family.members.filter((m) => !updatedIds.includes(m.id))) {
-        planned.push({ id: m.id, name: m.name, attending });
+      for (const m of family.members) {
+        if (!planned.has(m.id)) planned.set(m.id, attending);
       }
     }
   } else if (attending !== undefined) {
-    for (const m of family.members) planned.push({ id: m.id, name: m.name, attending });
+    for (const m of family.members) planned.set(m.id, attending);
   } else {
     return { error: 'Provide either attending or memberUpdates (or both).' };
   }
 
-  if (planned.length === 0) {
-    return { error: `None of the named member(s) were found in "${family.name}": ${notFound.join(', ')}.` };
+  if (planned.size === 0) {
+    if (notFound.length === 0) return { error: `"${family.name}" has no members.` };
+    return { error: `None of the named member(s) were found in "${family.name}": ${notFound.join(', ')}. ${memberList}` };
   }
 
-  // ── Preview mode (confirm !== true): validate everything above but do not write. ──
-  if (confirm !== true) {
+  const changes = family.members.flatMap((m) => {
+    const next = planned.get(m.id);
+    return next === undefined || next === m.attending
+      ? []
+      : [{ id: m.id, name: m.name, expectedAttending: m.attending, attending: next }];
+  });
+  if (changes.length === 0) {
     return {
-      status: 'confirmation_required',
-      family: family.name,
-      familyId: family.id,
-      plannedChanges: planned.map((p) => ({ member: p.name, attending: p.attending })),
+      status: 'no_change',
+      message: `The RSVP of "${family.name}" already has these values, so there is nothing to approve.${
+        notFound.length > 0 ? ` Not found: ${notFound.join(', ')}. ${memberList}` : ''
+      }`,
       notFound: notFound.length > 0 ? notFound : undefined,
-      message:
-        `This will set: ${planned.map((p) => `${p.name} → ${p.attending ? 'attending' : 'not attending'}`).join(', ')}. ` +
-        'Show this to the user and get their explicit confirmation, then call update_family_rsvp again with the exact ' +
-        'same arguments plus confirm: true to actually apply it. Do not set confirm: true without the user having confirmed.',
     };
   }
 
-  // ── Confirmed: perform the write. ──
-  const groups = planned.reduce((acc, p) => {
-    const key = String(p.attending);
-    if (!acc[key]) acc[key] = { attending: p.attending, ids: [] };
-    acc[key].ids.push(p.id);
-    return acc;
-  }, {} as Record<string, { attending: boolean; ids: string[] }>);
-
-  await prisma.$transaction(
-    Object.values(groups).map(({ attending: a, ids }) =>
-      prisma.familyMember.updateMany({ where: { id: { in: ids } }, data: { attending: a } }),
-    ),
-  );
-
-  const results = planned.map((p) => ({ member: p.name, attending: p.attending }));
-  return {
-    status: notFound.length > 0 ? 'partial' : 'success',
-    family: family.name,
-    updated: results,
-    notFound: notFound.length > 0 ? notFound : undefined,
-    message:
-      notFound.length > 0
-        ? `Updated ${results.length} member(s) for "${family.name}". Could not find: ${notFound.join(', ')}.`
-        : `Updated ${results.length} member(s) for family "${family.name}".`,
-  };
+  const attendance = (value: boolean | null): PreviewValue => ({
+    type: 'attendance',
+    value: value === null ? 'pending' : value ? 'yes' : 'no',
+  });
+  const proposal = await createProposal(ctx, {
+    toolName: 'update_family_rsvp',
+    payload: { familyId: family.id, members: changes } satisfies RsvpPayload,
+    preview: {
+      kind: 'update_family_rsvp',
+      subject: family.name,
+      changes: changes.map((c) => ({
+        label: c.name,
+        from: attendance(c.expectedAttending),
+        to: attendance(c.attending),
+      })),
+      ...(notFound.length > 0 ? { warnings: [{ code: 'members_not_found' as const, names: notFound }] } : {}),
+    },
+  });
+  if (notFound.length === 0) return proposal;
+  return { ...proposal, message: `${proposal.message} Not found: ${notFound.join(', ')}. ${memberList}` };
 }
 
-// ── Assign Family to Table ────────────────────────────────────────────────────
+// ── Assign Family to Table (approval: creates a proposal, never writes) ───────
 
 export async function handleAssignFamilyToTable(
   ctx: ToolContext,
-  args: { familyName: string; familyId?: string; tableNumber: number; memberNames?: string[]; confirm?: boolean },
+  args: { familyName: string; familyId?: string; tableNumber: number; memberNames?: string[] },
 ) {
   if (!ctx.weddingId) return { error: 'No wedding context available' };
-  const { familyName, familyId, tableNumber, memberNames, confirm } = args;
+  if (!ctx.actor) return { error: NO_ACTOR_ERROR };
+  const { familyName, familyId, tableNumber, memberNames } = args;
 
   const families = await prisma.family.findMany({
-    where: familyId
-      ? { wedding_id: ctx.weddingId, id: familyId }
-      : { wedding_id: ctx.weddingId, name: { contains: familyName, mode: 'insensitive' } },
-    include: { members: { select: { id: true, name: true, attending: true } } },
+    where: await familyWhere(ctx.weddingId, familyName, familyId),
+    include: {
+      members: {
+        select: { id: true, name: true, attending: true, table_id: true, table: { select: { number: true } } },
+      },
+    },
   });
   if (families.length === 0) {
     return { error: familyId ? `No family found with id "${familyId}"` : `No family found matching "${familyName}"` };
@@ -227,53 +268,66 @@ export async function handleAssignFamilyToTable(
   const family = families[0];
   const table = await prisma.table.findUnique({
     where: { wedding_id_number: { wedding_id: ctx.weddingId, number: tableNumber } },
-    include: { assigned_guests: { select: { id: true } } },
+    include: { assigned_guests: { select: { id: true } }, wedding: { select: { couple_table_id: true } } },
   });
   if (!table) return { error: `Table ${tableNumber} not found` };
 
   let targets = family.members.filter((m) => m.attending === true);
+  let skipped: string[] = [];
   if (memberNames && memberNames.length > 0) {
-    const lowerNames = memberNames.map((n) => n.toLowerCase());
-    targets = targets.filter((m) => lowerNames.includes(m.name.toLowerCase()));
+    // Matched against the whole family, so a name never slides to someone else because its owner is not attending.
+    const matches = memberNames.map((name) => ({ name, members: matchMembers(family.members, name) }));
+    const unclear = matches.filter((match) => match.members.length > 1);
+    if (unclear.length > 0) {
+      const options = unclear.map((u) => `"${u.name}" may be ${u.members.map((m) => m.name).join(' or ')}`).join('; ');
+      return {
+        status: 'ambiguous',
+        message: `Nothing was proposed. In "${family.name}", ${options}. Ask the user who is meant, then call this tool again with full names.`,
+      };
+    }
+    const named = new Set(matches.flatMap((match) => match.members.map((m) => m.id)));
+    targets = targets.filter((m) => named.has(m.id));
+    skipped = matches.filter((match) => !match.members[0]?.attending).map((match) => match.name);
   }
   if (targets.length === 0) return { error: 'No attending members found to assign (check RSVP status).' };
 
-  const currentOccupancy = table.assigned_guests.length;
-  if (currentOccupancy + targets.length > table.capacity) {
+  const moving = targets.filter((m) => m.table_id !== table.id);
+  if (moving.length === 0) {
     return {
-      error: `Table ${tableNumber} does not have enough space. Capacity: ${table.capacity}, current occupancy: ${currentOccupancy}, trying to add: ${targets.length}.`,
+      status: 'no_change',
+      message: `${targets.map((m) => m.name).join(', ')} already seated at table ${tableNumber}, so there is nothing to approve.`,
     };
   }
 
-  // ── Preview mode (confirm !== true): validate everything above but do not write. ──
-  if (confirm !== true) {
+  const currentOccupancy =
+    table.assigned_guests.length + (table.wedding.couple_table_id === table.id ? COUPLE_SEATS : 0);
+  if (currentOccupancy + moving.length > table.capacity) {
     return {
-      status: 'confirmation_required',
-      family: family.name,
+      error: `Table ${tableNumber} does not have enough space. Capacity: ${table.capacity}, current occupancy: ${currentOccupancy}, trying to add: ${moving.length}.`,
+    };
+  }
+
+  return createProposal(ctx, {
+    toolName: 'assign_family_to_table',
+    payload: {
       familyId: family.id,
-      table: tableNumber,
-      plannedAssignedMembers: targets.map((m) => m.name),
-      message:
-        `This will seat ${targets.map((m) => m.name).join(', ')} at table ${tableNumber} (clearing any previous ` +
-        'assignment for them first). Show this to the user and get their explicit confirmation, then call ' +
-        'assign_family_to_table again with the exact same arguments plus confirm: true to actually apply it. ' +
-        'Do not set confirm: true without the user having confirmed.',
-    };
-  }
-
-  // ── Confirmed: perform the write. ──
-  await prisma.familyMember.updateMany({
-    where: { id: { in: targets.map((m) => m.id) } },
-    data: { table_id: table.id },
+      tableId: table.id,
+      tableNumber,
+      members: moving.map((m) => ({ id: m.id, name: m.name, expectedTableId: m.table_id })),
+    } satisfies SeatingPayload,
+    preview: {
+      kind: 'assign_family_to_table',
+      subject: family.name,
+      changes: moving.map((m) => ({
+        label: m.name,
+        from: m.table ? { type: 'table' as const, number: m.table.number } : null,
+        to: { type: 'table' as const, number: tableNumber },
+      })),
+      ...(skipped.length > 0
+        ? { warnings: [{ code: 'members_not_seatable' as const, names: skipped }] }
+        : {}),
+    },
   });
-
-  return {
-    status: 'success',
-    message: `Assigned ${targets.length} member(s) of "${family.name}" to table ${tableNumber}.`,
-    family: family.name,
-    table: tableNumber,
-    assignedMembers: targets.map((m) => m.name),
-  };
 }
 
 // ── Suggest Tables for a Family ───────────────────────────────────────────────
@@ -286,10 +340,8 @@ export async function handleSuggestTablesForFamily(
   const { familyName, familyId, topN = 3 } = args;
 
   const families = await prisma.family.findMany({
-    where: familyId
-      ? { wedding_id: ctx.weddingId, id: familyId }
-      : { wedding_id: ctx.weddingId, name: { contains: familyName, mode: 'insensitive' } },
-    include: { members: { where: { attending: true }, select: { id: true, name: true, age: true } } },
+    where: await familyWhere(ctx.weddingId, familyName, familyId),
+    include: { members: { where: { attending: true }, select: { id: true, name: true, age: true, table_id: true } } },
   });
   if (families.length === 0) {
     return { error: familyId ? `No family found with id "${familyId}"` : `No family found matching "${familyName}"` };
@@ -313,6 +365,7 @@ export async function handleSuggestTablesForFamily(
   const tables = await prisma.table.findMany({
     where: { wedding_id: ctx.weddingId },
     include: {
+      wedding: { select: { couple_table_id: true } },
       assigned_guests: { select: { age: true, family: { select: { invited_by_admin_id: true } } } },
     },
     orderBy: { number: 'asc' },
@@ -320,14 +373,17 @@ export async function handleSuggestTablesForFamily(
 
   type Suggestion = {
     tableNumber: number; capacity: number; currentOccupancy: number;
-    availableSeats: number; sharedAdminCount: number; ageDiff: number | null;
+    availableSeats: number; sharedAdminCount: number; ageDiff: number | null; alreadySeated: number;
   };
 
   const suggestions: Suggestion[] = [];
   for (const t of tables) {
-    const currentOccupancy = t.assigned_guests.length;
+    const currentOccupancy =
+      t.assigned_guests.length + (t.wedding.couple_table_id === t.id ? COUPLE_SEATS : 0);
     const availableSeats = t.capacity - currentOccupancy;
-    if (availableSeats < attendingCount) continue;
+    // Members already at this table are in its occupancy, as in assign_family_to_table.
+    const moving = family.members.filter((m) => m.table_id !== t.id).length;
+    if (availableSeats < moving) continue;
 
     const sharedAdminCount = invitedByAdminId
       ? t.assigned_guests.filter((g) => g.family?.invited_by_admin_id === invitedByAdminId).length
@@ -341,7 +397,7 @@ export async function handleSuggestTablesForFamily(
         ageDiff = Math.abs(familyAvgAge - tableAvgAge);
       }
     }
-    suggestions.push({ tableNumber: t.number, capacity: t.capacity, currentOccupancy, availableSeats, sharedAdminCount, ageDiff });
+    suggestions.push({ tableNumber: t.number, capacity: t.capacity, currentOccupancy, availableSeats, sharedAdminCount, ageDiff, alreadySeated: attendingCount - moving });
   }
 
   if (suggestions.length === 0) {
@@ -367,6 +423,7 @@ export async function handleSuggestTablesForFamily(
       capacity: s.capacity,
       currentOccupancy: s.currentOccupancy,
       availableSeats: s.availableSeats,
+      ...(s.alreadySeated > 0 ? { familyMembersAlreadyAtTable: s.alreadySeated } : {}),
       sharedAdminGuestsAtTable: s.sharedAdminCount,
       avgAgeDifference: s.ageDiff !== null ? Math.round(s.ageDiff * 10) / 10 : null,
     })),
@@ -388,6 +445,22 @@ export async function handleAddReminder(
   });
   if (!wedding) return { error: 'Wedding not found' };
 
+  let absoluteDate: Date | null = null;
+  if (dueDateRelative) {
+    try {
+      absoluteDate = convertRelativeDateToAbsolute(dueDateRelative as RelativeDateFormat, wedding.wedding_date);
+    } catch { /* reported below */ }
+    if (!absoluteDate || isNaN(absoluteDate.getTime())) {
+      return {
+        error: `Invalid relative due date: "${dueDateRelative}". Use WEDDING_DATE, WEDDING_DATE-<days> or WEDDING_DATE+<days>.`,
+      };
+    }
+  }
+  if (dueDate) {
+    absoluteDate = new Date(dueDate);
+    if (isNaN(absoluteDate.getTime())) return { error: `Invalid due date: "${dueDate}". Use YYYY-MM-DD format.` };
+  }
+
   const sectionNames: Record<string, string> = {
     EN: 'Reminders', ES: 'Recordatorios', DE: 'Erinnerungen', FR: 'Rappels', IT: 'Promemoria',
   };
@@ -406,17 +479,6 @@ export async function handleAddReminder(
       name: localizedSectionName,
       order: (lastSection?.order ?? 0) + 1,
     });
-  }
-
-  let absoluteDate: Date | null = null;
-  if (dueDate) {
-    const parsed = new Date(dueDate);
-    if (isNaN(parsed.getTime())) return { error: `Invalid due date: "${dueDate}". Use YYYY-MM-DD format.` };
-    absoluteDate = parsed;
-  } else if (dueDateRelative && wedding.wedding_date) {
-    try {
-      absoluteDate = convertRelativeDateToAbsolute(dueDateRelative as RelativeDateFormat, wedding.wedding_date);
-    } catch { /* ignore */ }
   }
 
   const lastTask = await prisma.checklistTask.findFirst({
@@ -447,7 +509,7 @@ export async function handleAddReminder(
 // ── Planner Weddings ──────────────────────────────────────────────────────────
 
 export async function handleGetPlannerWeddings(ctx: ToolContext) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const weddings = await prisma.wedding.findMany({
     where: { planner_id: ctx.plannerId },
     select: {
@@ -485,21 +547,22 @@ export async function handleGetWeddingInvoices(ctx: ToolContext) {
       ],
     },
     include: {
-      line_items: { select: { name: true, quantity: true, unit_price: true } },
-      payments: { select: { amount: true, payment_date: true } },
+      line_items: { select: { id: true } },
+      payments: { select: { id: true } },
     },
     orderBy: { created_at: 'desc' },
   });
   return invoices.map((inv) => {
-    const total = inv.line_items.reduce((sum, li) => sum + Number(li.quantity) * Number(li.unit_price), 0);
-    const paid = inv.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+    // The stored totals include tax and discount; the line items don't.
+    const total = Number(inv.total);
+    const paid = Number(inv.amount_paid);
     return {
       id: inv.id,
       invoiceNumber: inv.invoice_number,
       status: inv.status,
       total,
       paid,
-      outstanding: total - paid,
+      outstanding: Math.round((total - paid) * 100) / 100,
       lineItemCount: inv.line_items.length,
       paymentCount: inv.payments.length,
     };
@@ -670,17 +733,16 @@ export async function handleGetTastingScores(ctx: ToolContext, args: { roundNumb
     const sections = menu.sections.map((section) => ({
       name: section.name,
       dishes: section.dishes.map((dish) => {
-        const scoreValues = dish.scores.map((s) => s.score);
-        const avg = scoreValues.length > 0
-          ? Math.round((scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length) * 10) / 10
-          : null;
+        const { average_score: avg, score_count } = summarizeScores(dish.scores);
         if (avg !== null) { totalScores += avg; scoredDishCount++; }
         return {
           name: dish.name,
           isSelected: dish.is_selected,
           averageScore: avg,
-          responseCount: dish.scores.length,
-          scores: dish.scores.map((s) => ({ participant: s.participant.name, score: s.score, notes: s.notes })),
+          responseCount: score_count,
+          scores: dish.scores
+            .filter((s) => isScored(s) || s.notes)
+            .map((s) => ({ participant: s.participant.name, score: isScored(s) ? s.score : null, notes: s.notes })),
         };
       }),
     }));
@@ -702,7 +764,7 @@ export async function handleListQuotes(
   ctx: ToolContext,
   args: { status?: string; search?: string },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const { status, search } = args;
   const quotes = await prisma.quote.findMany({
     where: {
@@ -743,7 +805,7 @@ export async function handleListQuotes(
 // ── Get Quote Detail ──────────────────────────────────────────────────────────
 
 export async function handleGetQuoteDetail(ctx: ToolContext, args: { quoteId: string }) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const quote = await prisma.quote.findFirst({
     where: { id: args.quoteId, planner_id: ctx.plannerId },
     include: {
@@ -783,7 +845,7 @@ export async function handleListContracts(
   ctx: ToolContext,
   args: { status?: string; search?: string },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const { status, search } = args;
   const contracts = await prisma.contract.findMany({
     where: {
@@ -830,7 +892,7 @@ export async function handleListInvoices(
   ctx: ToolContext,
   args: { status?: string; search?: string },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
   const { status, search } = args;
   const invoices = await prisma.invoice.findMany({
     where: {
@@ -882,14 +944,18 @@ export async function handleListInvoices(
   };
 }
 
-// ── Record Invoice Payment ────────────────────────────────────────────────────
+// ── Record Invoice Payment (approval: creates a proposal, never writes) ───────
+
+/** Largest value a Decimal(10, 2) column can hold. */
+const MAX_PAYMENT = 99_999_999.99;
 
 export async function handleRecordInvoicePayment(
   ctx: ToolContext,
-  args: { invoiceId: string; amount: number; paymentDate: string; method?: string; reference?: string; confirm?: boolean },
+  args: { invoiceId: string; amount: number; paymentDate: string; method?: string; reference?: string },
 ) {
-  if (!ctx.plannerId) return { error: 'No planner context available' };
-  const { invoiceId, amount, paymentDate, method, reference, confirm } = args;
+  if (ctx.role !== 'planner' || !ctx.plannerId) return { error: 'No planner context available' };
+  if (!ctx.actor) return { error: NO_ACTOR_ERROR };
+  const { invoiceId, amount, paymentDate, method = 'BANK_TRANSFER', reference } = args;
 
   const parsedDate = new Date(paymentDate);
   if (isNaN(parsedDate.getTime())) {
@@ -898,54 +964,64 @@ export async function handleRecordInvoicePayment(
   if (!(amount > 0)) {
     return { error: 'amount must be a positive number.' };
   }
-
-  // ── Preview mode (confirm !== true): validate the invoice but do not write. ──
-  if (confirm !== true) {
-    const invoice = await prisma.invoice.findFirst({
-      where: { id: invoiceId, planner_id: ctx.plannerId },
-      select: { invoice_number: true, currency: true, status: true, total: true, amount_paid: true },
-    });
-    if (!invoice) return { error: `Invoice ${invoiceId} not found` };
-    if (invoice.status === 'CANCELLED') return { error: 'Cannot record payment on a cancelled invoice' };
-
-    const currentPaid = Number(invoice.amount_paid);
-    const total = Number(invoice.total);
-    return {
-      status: 'confirmation_required',
-      invoiceNumber: invoice.invoice_number,
-      currentOutstanding: Math.round((total - currentPaid) * 100) / 100,
-      plannedPayment: { amount, currency: invoice.currency, paymentDate, method: method ?? 'BANK_TRANSFER', reference: reference ?? null },
-      message:
-        `This will record a payment of ${amount} ${invoice.currency} on invoice ${invoice.invoice_number} ` +
-        `(currently ${Math.round((total - currentPaid) * 100) / 100} ${invoice.currency} outstanding). ` +
-        'Show this to the user and get their explicit confirmation, then call record_invoice_payment again with the ' +
-        'exact same arguments plus confirm: true to actually record it. Do not set confirm: true without the user ' +
-        'having confirmed — this writes a real financial transaction that cannot be undone through this tool.',
-    };
+  if (Number(amount.toFixed(2)) !== amount || amount > MAX_PAYMENT) {
+    return { error: 'amount must have at most two decimals and be below 100 million.' };
   }
+  const paymentMethod = PAYMENT_METHODS.find((m) => m === method);
+  if (!paymentMethod) return { error: `Invalid method: "${method}". Use one of: ${PAYMENT_METHODS.join(', ')}.` };
 
-  try {
-    const result = await recordInvoicePayment(ctx.plannerId, invoiceId, {
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, planner_id: ctx.plannerId },
+    select: { invoice_number: true, currency: true, status: true, total: true, amount_paid: true },
+  });
+  if (!invoice) return { error: `Invoice ${invoiceId} not found` };
+  if (invoice.status === 'CANCELLED') return { error: 'Cannot record payment on a cancelled invoice' };
+
+  const { currency } = invoice;
+  const paid = invoice.amount_paid;
+  const outstanding = invoice.total.minus(paid);
+  const excess = paid.plus(amount).minus(invoice.total);
+  const money = (value: string): PreviewValue => ({ type: 'money', amount: value, currency });
+
+  return createProposal(ctx, {
+    toolName: 'record_invoice_payment',
+    payload: {
+      invoiceId,
       amount,
-      paymentDate: parsedDate,
-      method: method as 'CASH' | 'BANK_TRANSFER' | 'PAYPAL' | 'BIZUM' | 'REVOLUT' | 'OTHER' | undefined,
+      paymentDate: parsedDate.toISOString(),
+      method: paymentMethod,
       reference: reference ?? null,
-    });
-
-    const { updatedInvoice, totalPaid, invoiceTotal, newStatus } = result;
-    return {
-      status: 'success',
-      message: `Payment of ${amount} ${updatedInvoice.currency} recorded on invoice ${updatedInvoice.invoice_number}.`,
-      invoiceNumber: updatedInvoice.invoice_number,
-      amountRecorded: amount,
-      totalPaid: Math.round(totalPaid * 100) / 100,
-      outstanding: Math.round((invoiceTotal - totalPaid) * 100) / 100,
-      newInvoiceStatus: newStatus,
-    };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { error: msg };
-  }
+      expected: {
+        status: invoice.status,
+        currency,
+        total: invoice.total.toFixed(2),
+        amountPaid: paid.toFixed(2),
+      },
+    } satisfies PaymentPayload,
+    preview: {
+      kind: 'record_invoice_payment',
+      subject: invoice.invoice_number,
+      changes: [
+        { label: 'Payment', labelKey: 'payment', to: money(amount.toFixed(2)) },
+        {
+          label: 'Payment date',
+          labelKey: 'payment_date',
+          to: { type: 'date', value: parsedDate.toISOString().split('T')[0] },
+        },
+        { label: 'Method', labelKey: 'method', to: { type: 'payment_method', value: paymentMethod } },
+        ...(reference ? [{ label: 'Reference', labelKey: 'reference' as const, to: reference }] : []),
+        {
+          label: 'Outstanding',
+          labelKey: 'outstanding',
+          from: money(outstanding.toFixed(2)),
+          to: money(outstanding.minus(amount).toFixed(2)),
+        },
+      ],
+      ...(excess.greaterThan(0)
+        ? { warnings: [{ code: 'overpayment' as const, amount: excess.toFixed(2), currency }] }
+        : {}),
+    },
+  });
 }
 
 // ── Dispatcher ────────────────────────────────────────────────────────────────

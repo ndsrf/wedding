@@ -19,7 +19,7 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  NODE_VERSION: '20'
+  NODE_VERSION: '24'
 
 jobs:
   # ============================================
@@ -71,6 +71,9 @@ jobs:
         env:
           CI: true
 
+      - name: Run Vitest suites (ESM-only packages)
+        run: npm run test:vitest
+
       - name: Generate Prisma client
         run: npx prisma generate
         env:
@@ -88,6 +91,12 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/wedding_test
           NEXTAUTH_SECRET: test-secret-for-ci
           NEXTAUTH_URL: http://localhost:3000
+
+      - name: Run NupciBot scripted evals
+        run: npm run evals
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/wedding_test
+          NEXTAUTH_SECRET: test-secret-for-ci
 
   # ============================================
   # Security Audit

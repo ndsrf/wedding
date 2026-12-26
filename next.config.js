@@ -143,6 +143,10 @@ const nextConfig = {
         key: 'Cache-Control',
         value: 'public, s-maxage=31536000, stale-while-revalidate=59',
       });
+      // NupciBot approvals belong to one signed-in person. The last match wins.
+      for (const source of ['/nupcibot/approvals/:path*', '/api/nupcibot/:path*']) {
+        headers.push({ source, headers: [{ key: 'Cache-Control', value: 'private, no-store' }] });
+      }
     }
 
     if (process.env.PLATFORM_OPTIMIZATION === 'vercel') {

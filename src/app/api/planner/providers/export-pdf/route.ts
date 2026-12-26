@@ -9,6 +9,7 @@ import { getLocale } from 'next-intl/server';
 import React from 'react';
 import path from 'path';
 import { readFile, access } from 'fs/promises';
+import { getCurrentUser, hasRole } from '@/lib/auth/middleware';
 
 async function resolveImageForPdf(url: string, maxPx = 600): Promise<string | null> {
   try {
@@ -49,6 +50,10 @@ async function resolveImageForPdf(url: string, maxPx = 600): Promise<string | nu
 
 export async function POST(req: NextRequest) {
   try {
+    if (!hasRole(await getCurrentUser(), 'planner')) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const { categories, providers } = await req.json();
     const locale = await getLocale() as 'es' | 'en' | 'fr' | 'it' | 'de';
     const t = await getTranslations({ locale, namespace: 'planner.providers' });

@@ -6,7 +6,7 @@
  */
 
 import { prisma } from '@/lib/db/prisma';
-import type { Invoice, InvoicePayment } from '@prisma/client';
+import type { Invoice, InvoicePayment, Prisma } from '@prisma/client';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -40,6 +40,8 @@ export interface RecordInvoicePaymentResult {
  * the same invoice cannot overwrite each other's write. The returned
  * amount_paid is then used to derive the new status in the same transaction.
  *
+ * Pass `client` to run inside the caller's transaction instead of a new one.
+ *
  * @throws Error if the invoice is not found for this planner, is cancelled,
  *   or if paymentDate is not a valid Date.
  */
@@ -47,21 +49,22 @@ export async function recordInvoicePayment(
   plannerId: string,
   invoiceId: string,
   input: RecordInvoicePaymentInput,
+  client?: Prisma.TransactionClient,
 ): Promise<RecordInvoicePaymentResult> {
   if (isNaN(input.paymentDate.getTime())) {
     throw new Error('Invalid payment date');
   }
 
-  const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, planner_id: plannerId },
-  });
+  const record = async (tx: Prisma.TransactionClient): Promise<RecordInvoicePaymentResult> => {
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, planner_id: plannerId },
+    });
 
-  if (!invoice) throw new Error(`Invoice ${invoiceId} not found`);
-  if (invoice.status === 'CANCELLED') throw new Error('Cannot record payment on a cancelled invoice');
+    if (!invoice) throw new Error(`Invoice ${invoiceId} not found`);
+    if (invoice.status === 'CANCELLED') throw new Error('Cannot record payment on a cancelled invoice');
 
-  const invoiceTotal = Number(invoice.total);
+    const invoiceTotal = Number(invoice.total);
 
-  return prisma.$transaction(async (tx) => {
     const payment = await tx.invoicePayment.create({
       data: {
         invoice_id: invoiceId,
@@ -77,7 +80,7 @@ export async function recordInvoicePayment(
     // Atomic increment — avoids the lost-update race between concurrent payments.
     // The returned amount_paid is the definitive new total for this transaction.
     const { amount_paid } = await tx.invoice.update({
-      where: { id: invoiceId },
+      where: { id: invoiceId, planner_id: plannerId },
       data: { amount_paid: { increment: input.amount } },
       select: { amount_paid: true },
     });
@@ -89,7 +92,7 @@ export async function recordInvoicePayment(
       : invoice.status;
 
     const updatedInvoice = await tx.invoice.update({
-      where: { id: invoiceId },
+      where: { id: invoiceId, planner_id: plannerId },
       data: { status: newStatus },
       include: {
         payments: { orderBy: { payment_date: 'desc' } },
@@ -98,5 +101,7 @@ export async function recordInvoicePayment(
     });
 
     return { payment, updatedInvoice, totalPaid, invoiceTotal, newStatus };
-  });
+  };
+
+  return client ? record(client) : prisma.$transaction(record);
 }

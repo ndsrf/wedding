@@ -12,6 +12,7 @@ import { prisma } from '@/lib/db/prisma';
 import { requireRole } from '@/lib/auth/middleware';
 import { sendAdminInvitation } from '@/lib/email/resend';
 import { processPhoneNumber } from '@/lib/phone-utils';
+import { isAdminPhoneTaken } from '@/lib/admin-phone';
 import type { Language } from '@/lib/i18n/config';
 import type {
   APIResponse,
@@ -201,14 +202,8 @@ export async function POST(
         select: { id: true },
       }),
       processedPhone
-        ? prisma.weddingAdmin.findFirst({
-            where: {
-              phone: processedPhone,
-              wedding: { status: 'ACTIVE' },
-            },
-            select: { id: true },
-          })
-        : Promise.resolve(null),
+        ? isAdminPhoneTaken(processedPhone, weddingId)
+        : Promise.resolve(false),
     ]);
 
     if (emailConflict) {
