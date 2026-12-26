@@ -27,6 +27,8 @@ import {
 } from '@/lib/reports/nl-query';
 import { fetchRsvpProgress, exportRsvpProgress } from '@/lib/reports/rsvp-progress';
 import { exportSeatingPlanPdf } from '@/lib/reports/seating-plan-pdf';
+import { exportWeddingSummaryPdf, type WeddingSummaryOptions } from '@/lib/reports/wedding-summary';
+import { getLanguageFromRequest } from '@/lib/i18n/server';
 import type { ExportFormat } from '@/lib/excel/export';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -121,6 +123,39 @@ export async function rsvpProgressReportHandler(
   }
   const result = await exportRsvpProgress(weddingId, format as ExportFormat);
   return fileResponse(result.buffer, result.mimeType, result.filename);
+}
+
+const STREAM_CHUNK_BYTES = 256 * 1024;
+
+/**
+ * PDF with the whole wedding. The body is streamed because Vercel rejects buffered
+ * function responses over 4.5 MB, a size that a few attachments easily reach.
+ */
+export async function weddingSummaryReportHandler(
+  weddingId: string,
+  audience: WeddingSummaryOptions['audience'],
+): Promise<NextResponse> {
+  const locale = await getLanguageFromRequest();
+  const { bytes, filename } = await exportWeddingSummaryPdf(weddingId, { locale, audience });
+
+  let offset = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(bytes.subarray(offset, offset + STREAM_CHUNK_BYTES));
+      offset += STREAM_CHUNK_BYTES;
+    },
+  });
+  return new NextResponse(stream, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
