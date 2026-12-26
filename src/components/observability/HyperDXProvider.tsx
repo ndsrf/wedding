@@ -10,8 +10,12 @@ export default function HyperDXProvider() {
       HyperDX.init({
         apiKey,
         service: 'wedding-management-frontend',
-        consoleCapture: true,
-        advancedNetworkCapture: true,
+        // Console output and request bodies include chat messages and guest data.
+        consoleCapture: false,
+        advancedNetworkCapture: false,
+        // Session replay is on by default and would record guest lists as shown.
+        maskAllInputs: true,
+        maskAllText: true,
       });
     }
   }, []);

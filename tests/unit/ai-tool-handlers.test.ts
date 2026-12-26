@@ -1,13 +1,10 @@
 /**
- * Unit tests for the confirm-gated AI tool handlers in src/lib/ai/tool-handlers.ts.
+ * Unit tests for the approval tools and add_reminder in src/lib/ai/tool-handlers.ts.
  *
- * update_family_rsvp, assign_family_to_table, and record_invoice_payment write
- * real data (guest RSVP status, seating, and — for record_invoice_payment — a
- * financial transaction), so they never write on their first call: they
- * validate the request and return a { status: 'confirmation_required', ... }
- * preview. Only a second call with confirm: true performs the write. These
- * tests assert that contract, plus the familyId disambiguation path added
- * alongside it.
+ * update_family_rsvp, assign_family_to_table and record_invoice_payment never
+ * write: they validate the request and create a proposal that a human commits
+ * elsewhere. The commit itself is covered against a real database in
+ * tests/integration/agent-proposals.test.ts.
  */
 
 jest.mock('@/lib/db/prisma', () => ({
@@ -16,21 +13,26 @@ jest.mock('@/lib/db/prisma', () => ({
     familyMember: { updateMany: jest.fn() },
     table: { findUnique: jest.fn() },
     invoice: { findFirst: jest.fn() },
+    wedding: { findUnique: jest.fn() },
+    checklistSection: { findFirst: jest.fn() },
+    checklistTask: { findFirst: jest.fn() },
+    agentActionProposal: { create: jest.fn() },
     $transaction: jest.fn(),
   },
 }));
 
-jest.mock('@/lib/invoices/service', () => ({
-  recordInvoicePayment: jest.fn(),
-}));
+jest.mock('@/lib/checklist/crud', () => ({ createSection: jest.fn(), createTask: jest.fn() }));
 
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
-import { recordInvoicePayment } from '@/lib/invoices/service';
+import { createSection, createTask } from '@/lib/checklist/crud';
 import {
   handleUpdateFamilyRsvp,
   handleAssignFamilyToTable,
   handleRecordInvoicePayment,
+  handleAddReminder,
   callHandler,
+  type ToolContext,
 } from '@/lib/ai/tool-handlers';
 
 const mockFamilyFindMany = prisma.family.findMany as jest.Mock;
@@ -38,16 +40,33 @@ const mockMemberUpdateMany = prisma.familyMember.updateMany as jest.Mock;
 const mockTransaction = prisma.$transaction as jest.Mock;
 const mockTableFindUnique = prisma.table.findUnique as jest.Mock;
 const mockInvoiceFindFirst = prisma.invoice.findFirst as jest.Mock;
-const mockRecordInvoicePayment = recordInvoicePayment as jest.Mock;
+const mockWeddingFindUnique = prisma.wedding.findUnique as jest.Mock;
+const mockSectionFindFirst = prisma.checklistSection.findFirst as jest.Mock;
+const mockCreate = prisma.agentActionProposal.create as jest.Mock;
+const mockCreateTask = createTask as jest.Mock;
 
-const WEDDING_ID = 'wedding-1';
-const PLANNER_ID = 'planner-1';
 const FAMILY_ID = 'family-1';
+const ADMIN: ToolContext = {
+  weddingId: 'wedding-1',
+  role: 'wedding_admin',
+  actor: { id: 'admin-1', channel: 'web', conversationId: 'conv-1' },
+};
+const PLANNER: ToolContext = { plannerId: 'planner-1', role: 'planner', actor: { id: 'user-1', channel: 'web' } };
 
 beforeEach(() => {
-  jest.clearAllMocks();
-  mockTransaction.mockImplementation((ops: unknown[]) => Promise.all(ops));
+  jest.resetAllMocks();
+  mockCreate.mockImplementation(async ({ data }) => ({ id: 'proposal-1', ...data }));
 });
+
+function expectNothingWritten() {
+  expect(mockMemberUpdateMany).not.toHaveBeenCalled();
+  expect(mockTransaction).not.toHaveBeenCalled();
+}
+
+function expectNoProposal() {
+  expect(mockCreate).not.toHaveBeenCalled();
+  expectNothingWritten();
+}
 
 // ============================================================================
 // update_family_rsvp
@@ -59,79 +78,101 @@ describe('handleUpdateFamilyRsvp', () => {
     name: 'Smith Family',
     members: [
       { id: 'm1', name: 'John', attending: null },
-      { id: 'm2', name: 'Elena', attending: null },
+      { id: 'm2', name: 'Elena', attending: true },
     ],
   };
 
   it('returns ambiguous with candidate ids when familyName matches multiple families', async () => {
     mockFamilyFindMany.mockResolvedValue([family, { ...family, id: 'family-2', name: 'Smith Cousins' }]);
-
-    const result = await handleUpdateFamilyRsvp(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', attending: true },
-    );
-
+    const result = await handleUpdateFamilyRsvp(ADMIN, { familyName: 'smith', attending: true });
     expect(result).toMatchObject({ status: 'ambiguous' });
     expect((result as { families: { id: string }[] }).families.map((f) => f.id)).toEqual([FAMILY_ID, 'family-2']);
-    expect(mockMemberUpdateMany).not.toHaveBeenCalled();
+    expectNoProposal();
   });
 
   it('disambiguates via familyId, bypassing the fuzzy name search', async () => {
     mockFamilyFindMany.mockResolvedValue([family]);
-
-    await handleUpdateFamilyRsvp(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', familyId: FAMILY_ID, attending: true, confirm: true },
-    );
-
+    await handleUpdateFamilyRsvp(ADMIN, { familyName: 'smith', familyId: FAMILY_ID, attending: true });
     expect(mockFamilyFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { wedding_id: WEDDING_ID, id: FAMILY_ID } }),
+      expect.objectContaining({ where: { wedding_id: 'wedding-1', id: FAMILY_ID } }),
     );
   });
 
-  it('previews without writing when confirm is omitted', async () => {
+  it('proposes only the members that change, with the values they have now', async () => {
     mockFamilyFindMany.mockResolvedValue([family]);
-
-    const result = await handleUpdateFamilyRsvp(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', memberUpdates: [{ memberName: 'John', attending: true }] },
-    );
+    const result = await handleUpdateFamilyRsvp(ADMIN, { familyName: 'smith', attending: true });
 
     expect(result).toMatchObject({
-      status: 'confirmation_required',
-      family: 'Smith Family',
-      plannedChanges: [{ member: 'John', attending: true }],
+      status: 'pending_approval',
+      proposalId: 'proposal-1',
+      preview: {
+        subject: 'Smith Family',
+        changes: [
+          { label: 'John', from: { type: 'attendance', value: 'pending' }, to: { type: 'attendance', value: 'yes' } },
+        ],
+      },
     });
-    expect(mockMemberUpdateMany).not.toHaveBeenCalled();
-    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockCreate.mock.calls[0][0].data).toMatchObject({
+      tool_name: 'update_family_rsvp',
+      wedding_id: 'wedding-1',
+      planner_id: null,
+      actor_id: 'admin-1',
+      actor_role: 'wedding_admin',
+      channel: 'web',
+      conversation_id: 'conv-1',
+      payload: {
+        familyId: FAMILY_ID,
+        members: [{ id: 'm1', name: 'John', expectedAttending: null, attending: true }],
+      },
+    });
+    expectNothingWritten();
   });
 
-  it('writes only when confirm is true', async () => {
+  it('ignores a confirm argument: it still only proposes', async () => {
     mockFamilyFindMany.mockResolvedValue([family]);
-
-    const result = await handleUpdateFamilyRsvp(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', memberUpdates: [{ memberName: 'John', attending: true }], confirm: true },
-    );
-
-    expect(mockTransaction).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ status: 'success', updated: [{ member: 'John', attending: true }] });
+    const result = await callHandler('update_family_rsvp', ADMIN, {
+      familyName: 'smith',
+      attending: false,
+      confirm: true,
+    });
+    expect(result).toMatchObject({ status: 'pending_approval' });
+    expectNothingWritten();
   });
 
-  it('returns an error, not a false success, when no named members are found and there is no fallback', async () => {
+  it('warns about names it could not find', async () => {
     mockFamilyFindMany.mockResolvedValue([family]);
+    const result = await handleUpdateFamilyRsvp(ADMIN, {
+      familyName: 'smith',
+      memberUpdates: [{ memberName: 'john', attending: true }, { memberName: 'Zoe', attending: true }],
+    });
+    expect(result).toMatchObject({ preview: { warnings: [{ code: 'members_not_found', names: ['Zoe'] }] } });
+  });
 
-    const result = await handleUpdateFamilyRsvp(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', memberUpdates: [{ memberName: 'Nonexistent', attending: true }] },
-    );
+  it('says so instead of proposing when nothing would change', async () => {
+    mockFamilyFindMany.mockResolvedValue([family]);
+    const result = await handleUpdateFamilyRsvp(ADMIN, {
+      familyName: 'smith',
+      memberUpdates: [{ memberName: 'Elena', attending: true }],
+    });
+    expect(result).toMatchObject({ status: 'no_change' });
+    expectNoProposal();
+  });
 
+  it('returns an error when no named members are found and there is no fallback', async () => {
+    mockFamilyFindMany.mockResolvedValue([family]);
+    const result = await handleUpdateFamilyRsvp(ADMIN, {
+      familyName: 'smith',
+      memberUpdates: [{ memberName: 'Nonexistent', attending: true }],
+    });
     expect(result).toHaveProperty('error');
-    expect(mockTransaction).not.toHaveBeenCalled();
+    expectNoProposal();
   });
 
   it('returns an error without a wedding in context', async () => {
-    const result = await handleUpdateFamilyRsvp({ role: 'wedding_admin' }, { familyName: 'smith', attending: true });
+    const result = await handleUpdateFamilyRsvp(
+      { role: 'wedding_admin', actor: ADMIN.actor },
+      { familyName: 'smith', attending: true },
+    );
     expect(result).toEqual({ error: 'No wedding context available' });
     expect(mockFamilyFindMany).not.toHaveBeenCalled();
   });
@@ -146,48 +187,63 @@ describe('handleAssignFamilyToTable', () => {
     id: FAMILY_ID,
     name: 'Smith Family',
     members: [
-      { id: 'm1', name: 'John', attending: true },
-      { id: 'm2', name: 'Elena', attending: true },
+      { id: 'm1', name: 'John', attending: true, table_id: 't5', table: { number: 5 } },
+      { id: 'm2', name: 'Elena', attending: true, table_id: 't2', table: { number: 2 } },
+      { id: 'm3', name: 'Leo', attending: false, table_id: null, table: null },
     ],
   };
-
-  it('fails without writing when the table lacks capacity', async () => {
-    mockFamilyFindMany.mockResolvedValue([family]);
-    mockTableFindUnique.mockResolvedValue({ capacity: 1, assigned_guests: [] });
-
-    const result = await handleAssignFamilyToTable(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', tableNumber: 5, confirm: true },
-    );
-
-    expect(result).toHaveProperty('error');
-    expect(mockMemberUpdateMany).not.toHaveBeenCalled();
+  const table = (capacity: number, guests: string[], coupleTableId: string | null = null) => ({
+    id: 't5',
+    capacity,
+    assigned_guests: guests.map((id) => ({ id })),
+    wedding: { couple_table_id: coupleTableId },
   });
 
-  it('previews without writing when confirm is omitted', async () => {
-    mockFamilyFindMany.mockResolvedValue([family]);
-    mockTableFindUnique.mockResolvedValue({ capacity: 10, assigned_guests: [] });
+  beforeEach(() => mockFamilyFindMany.mockResolvedValue([family]));
 
-    const result = await handleAssignFamilyToTable(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', tableNumber: 5 },
-    );
-
-    expect(result).toMatchObject({ status: 'confirmation_required', table: 5, plannedAssignedMembers: ['John', 'Elena'] });
-    expect(mockMemberUpdateMany).not.toHaveBeenCalled();
+  it('fails without proposing when the table lacks capacity', async () => {
+    mockTableFindUnique.mockResolvedValue(table(1, ['m1']));
+    expect(await handleAssignFamilyToTable(ADMIN, { familyName: 'smith', tableNumber: 5 })).toHaveProperty('error');
+    expectNoProposal();
   });
 
-  it('writes only when confirm is true', async () => {
-    mockFamilyFindMany.mockResolvedValue([family]);
-    mockTableFindUnique.mockResolvedValue({ capacity: 10, assigned_guests: [] });
+  it('does not count members already at the table twice', async () => {
+    mockTableFindUnique.mockResolvedValue(table(2, ['m1']));
+    const result = await handleAssignFamilyToTable(ADMIN, { familyName: 'smith', tableNumber: 5 });
+    expect(result).toMatchObject({
+      status: 'pending_approval',
+      preview: { changes: [{ label: 'Elena', from: { type: 'table', number: 2 }, to: { type: 'table', number: 5 } }] },
+    });
+    expect(mockCreate.mock.calls[0][0].data.payload).toEqual({
+      familyId: FAMILY_ID,
+      tableId: 't5',
+      tableNumber: 5,
+      members: [{ id: 'm2', name: 'Elena', expectedTableId: 't2' }],
+    });
+    expectNothingWritten();
+  });
 
-    const result = await handleAssignFamilyToTable(
-      { weddingId: WEDDING_ID, role: 'wedding_admin' },
-      { familyName: 'smith', tableNumber: 5, confirm: true },
-    );
+  it("counts the couple's two seats", async () => {
+    mockTableFindUnique.mockResolvedValue(table(3, ['m1'], 't5'));
+    expect(await handleAssignFamilyToTable(ADMIN, { familyName: 'smith', tableNumber: 5 })).toHaveProperty('error');
+    expectNoProposal();
+  });
 
-    expect(mockMemberUpdateMany).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ status: 'success', table: 5 });
+  it('says so instead of proposing when everyone is already there', async () => {
+    mockTableFindUnique.mockResolvedValue(table(10, ['m1']));
+    const result = await handleAssignFamilyToTable(ADMIN, { familyName: 'smith', tableNumber: 5, memberNames: ['John'] });
+    expect(result).toMatchObject({ status: 'no_change' });
+    expectNoProposal();
+  });
+
+  it('warns about requested members who are not attending', async () => {
+    mockTableFindUnique.mockResolvedValue(table(10, ['m1']));
+    const result = await handleAssignFamilyToTable(ADMIN, {
+      familyName: 'smith',
+      tableNumber: 5,
+      memberNames: ['Elena', 'Leo'],
+    });
+    expect(result).toMatchObject({ preview: { warnings: [{ code: 'members_not_seatable', names: ['Leo'] }] } });
   });
 });
 
@@ -196,70 +252,111 @@ describe('handleAssignFamilyToTable', () => {
 // ============================================================================
 
 describe('handleRecordInvoicePayment', () => {
-  it('rejects a non-positive amount before touching the database', async () => {
-    const result = await handleRecordInvoicePayment(
-      { plannerId: PLANNER_ID, role: 'planner' },
-      { invoiceId: 'inv-1', amount: 0, paymentDate: '2026-01-01' },
-    );
-    expect(result).toHaveProperty('error');
+  const args = { invoiceId: 'inv-1', amount: 300, paymentDate: '2026-01-01' };
+  const invoice = {
+    invoice_number: 'INV-001',
+    currency: 'EUR',
+    status: 'ISSUED',
+    total: new Prisma.Decimal(1000),
+    amount_paid: new Prisma.Decimal(200),
+  };
+
+  it.each([
+    ['a non-positive amount', { amount: 0 }],
+    ['a fraction of a cent', { amount: 10.005 }],
+    ['an amount the column cannot hold', { amount: Infinity }],
+    ['an invalid date', { paymentDate: 'soon' }],
+    ['an unknown method', { method: 'CHEQUE' }],
+  ])('rejects %s before touching the database', async (_name, override) => {
+    expect(await handleRecordInvoicePayment(PLANNER, { ...args, ...override })).toHaveProperty('error');
     expect(mockInvoiceFindFirst).not.toHaveBeenCalled();
   });
 
-  it('previews without writing, reporting the current outstanding balance', async () => {
-    mockInvoiceFindFirst.mockResolvedValue({
-      invoice_number: 'INV-001',
-      currency: 'EUR',
-      status: 'ISSUED',
-      total: 1000,
-      amount_paid: 200,
-    });
-
-    const result = await handleRecordInvoicePayment(
-      { plannerId: PLANNER_ID, role: 'planner' },
-      { invoiceId: 'inv-1', amount: 300, paymentDate: '2026-01-01' },
-    );
+  it('proposes with the current balance and no warning', async () => {
+    mockInvoiceFindFirst.mockResolvedValue(invoice);
+    const result = await handleRecordInvoicePayment(PLANNER, args);
 
     expect(result).toMatchObject({
-      status: 'confirmation_required',
-      invoiceNumber: 'INV-001',
-      currentOutstanding: 800,
+      status: 'pending_approval',
+      preview: {
+        subject: 'INV-001',
+        changes: expect.arrayContaining([
+          {
+            label: 'Outstanding',
+            labelKey: 'outstanding',
+            from: { type: 'money', amount: '800.00', currency: 'EUR' },
+            to: { type: 'money', amount: '500.00', currency: 'EUR' },
+          },
+        ]),
+      },
     });
-    expect(mockRecordInvoicePayment).not.toHaveBeenCalled();
+    expect((result as { preview: object }).preview).not.toHaveProperty('warnings');
+    expect(mockCreate.mock.calls[0][0].data).toMatchObject({
+      planner_id: 'planner-1',
+      wedding_id: null,
+      payload: {
+        amount: 300,
+        method: 'BANK_TRANSFER',
+        expected: { status: 'ISSUED', currency: 'EUR', total: '1000.00', amountPaid: '200.00' },
+      },
+    });
+    expectNothingWritten();
   });
 
-  it('refuses to preview or confirm a payment on a cancelled invoice', async () => {
-    mockInvoiceFindFirst.mockResolvedValue({
-      invoice_number: 'INV-001',
-      currency: 'EUR',
-      status: 'CANCELLED',
-      total: 1000,
-      amount_paid: 0,
+  it('warns about an overpayment', async () => {
+    mockInvoiceFindFirst.mockResolvedValue(invoice);
+    const result = await handleRecordInvoicePayment(PLANNER, { ...args, amount: 900 });
+    expect(result).toMatchObject({
+      preview: { warnings: [{ code: 'overpayment', amount: '100.00', currency: 'EUR' }] },
     });
-
-    const result = await handleRecordInvoicePayment(
-      { plannerId: PLANNER_ID, role: 'planner' },
-      { invoiceId: 'inv-1', amount: 300, paymentDate: '2026-01-01' },
-    );
-
-    expect(result).toEqual({ error: 'Cannot record payment on a cancelled invoice' });
   });
 
-  it('only calls the invoice service when confirm is true', async () => {
-    mockRecordInvoicePayment.mockResolvedValue({
-      updatedInvoice: { currency: 'EUR', invoice_number: 'INV-001' },
-      totalPaid: 500,
-      invoiceTotal: 1000,
-      newStatus: 'PARTIAL',
+  it('refuses a cancelled invoice', async () => {
+    mockInvoiceFindFirst.mockResolvedValue({ ...invoice, status: 'CANCELLED' });
+    expect(await handleRecordInvoicePayment(PLANNER, args)).toEqual({
+      error: 'Cannot record payment on a cancelled invoice',
     });
+    expectNoProposal();
+  });
+});
 
-    const result = await handleRecordInvoicePayment(
-      { plannerId: PLANNER_ID, role: 'planner' },
-      { invoiceId: 'inv-1', amount: 300, paymentDate: '2026-01-01', confirm: true },
-    );
+// ============================================================================
+// All approval tools
+// ============================================================================
 
-    expect(mockInvoiceFindFirst).not.toHaveBeenCalled(); // preview lookup is skipped once confirmed
-    expect(mockRecordInvoicePayment).toHaveBeenCalledWith(PLANNER_ID, 'inv-1', expect.objectContaining({ amount: 300 }));
-    expect(result).toMatchObject({ status: 'success', newInvoiceStatus: 'PARTIAL' });
+it.each([
+  ['update_family_rsvp', ADMIN, { familyName: 'smith', attending: true }],
+  ['assign_family_to_table', ADMIN, { familyName: 'smith', tableNumber: 5 }],
+  ['record_invoice_payment', PLANNER, { invoiceId: 'inv-1', amount: 10, paymentDate: '2026-01-01' }],
+])('%s refuses to run without an actor', async (tool, ctx, args) => {
+  expect(await callHandler(tool, { ...ctx, actor: undefined }, args)).toHaveProperty('error');
+  expectNoProposal();
+});
+
+// ============================================================================
+// add_reminder
+// ============================================================================
+
+describe('handleAddReminder', () => {
+  beforeEach(() => {
+    mockWeddingFindUnique.mockResolvedValue({ wedding_date: new Date('2026-06-15'), default_language: 'EN' });
+    mockSectionFindFirst.mockResolvedValue({ id: 'section-1', order: 1 });
+    mockCreateTask.mockImplementation(async (task) => ({ id: 'task-1', ...task }));
+  });
+
+  it.each(['two weeks before', 'WEDDING_DATE-', 'WEDDING_DATE+999999999999'])(
+    'reports an invalid dueDateRelative (%s) instead of dropping it',
+    async (dueDateRelative) => {
+      const result = await handleAddReminder(ADMIN, { title: 'Call florist', dueDateRelative });
+      expect(result).toHaveProperty('error');
+      expect(mockCreateTask).not.toHaveBeenCalled();
+      expect(createSection).not.toHaveBeenCalled();
+    },
+  );
+
+  it('writes immediately with a valid one', async () => {
+    const result = await handleAddReminder(ADMIN, { title: 'Call florist', dueDateRelative: 'WEDDING_DATE-14' });
+    expect(result).toMatchObject({ status: 'success', task: { dueDate: '2026-06-01T00:00:00.000Z' } });
   });
 });
 

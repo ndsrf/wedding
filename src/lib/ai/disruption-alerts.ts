@@ -9,6 +9,7 @@
  * structured output — no JSON parsing or text extraction required.
  */
 
+import { errorClass } from '@/lib/ai/agent/tracing';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { getChatModel } from './provider';
@@ -62,11 +63,7 @@ export async function generateDisruptionAlerts(
   const dateStr = date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const responseLang = (ctx.language && LANGUAGE_NAMES[ctx.language]) || 'English';
 
-  console.log('[DISRUPTION_ALERTS] Generating alerts', {
-    location: ctx.location,
-    weddingDate: ctx.weddingDate,
-    language: responseLang,
-  });
+  console.log('[DISRUPTION_ALERTS] Generating alerts', { language: responseLang });
 
   try {
     const { object } = await generateObject({
@@ -91,7 +88,7 @@ Keep each title short (a few words). Keep each description to 1-2 complete sente
       description: a.description.slice(0, DESCRIPTION_MAX),
     }));
   } catch (error) {
-    console.error('[DISRUPTION_ALERTS] Failed:', error);
+    console.error('[DISRUPTION_ALERTS] Failed:', errorClass(error));
     return null;
   }
 }

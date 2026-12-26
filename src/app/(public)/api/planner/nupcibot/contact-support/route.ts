@@ -4,6 +4,7 @@
  * Sends a support email to the Nupci support address on behalf of the planner.
  */
 
+import { errorClass } from '@/lib/ai/agent/tracing';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/middleware';
 import { Resend } from 'resend';
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
-    console.error('[NUPCIBOT] Contact support error:', error);
+    console.error('[NUPCIBOT] Contact support error:', errorClass(error));
     return NextResponse.json(
       { success: false, error: { code: API_ERROR_CODES.INTERNAL_ERROR, message: 'Failed to send message' } },
       { status: 500 },

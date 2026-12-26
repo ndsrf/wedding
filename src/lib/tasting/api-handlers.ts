@@ -22,6 +22,7 @@ import { toAbsoluteUrl } from '@/lib/images/url-utils';
 import { checkResourceLimit, recordResourceUsage, formatLimitError } from '@/lib/license/usage';
 import { ResourceType } from '@prisma/client';
 import { getTranslations } from 'next-intl/server';
+import { summarizeScores } from '@/lib/tasting/scores';
 
 // ============================================================================
 // SCHEMAS
@@ -99,14 +100,7 @@ async function getOrCreateMenu(weddingId: string, roundNumber = 1) {
 function mapMenuWithScores(menuData: MenuWithScores) {
   const sections = menuData.sections.map((section) => ({
     ...section,
-    dishes: section.dishes.map((dish) => {
-      const scores = dish.scores || [];
-      const avg =
-        scores.length > 0
-          ? Math.round((scores.reduce((sum, s) => sum + s.score, 0) / scores.length) * 10) / 10
-          : null;
-      return { ...dish, average_score: avg, score_count: scores.length };
-    }),
+    dishes: section.dishes.map((dish) => ({ ...dish, ...summarizeScores(dish.scores || []) })),
   }));
   const effective_status = computeEffectiveStatus(menuData.status, menuData.tasting_date);
   return { ...menuData, sections, effective_status };
@@ -164,22 +158,13 @@ export async function getAllDishesForWedding(weddingId: string): Promise<FlatDis
 
   const allDishes = allMenus.flatMap(menu =>
     menu.sections.flatMap(section =>
-      section.dishes.map(dish => {
-        const scores = dish.scores ?? [];
-        const score_count = scores.length;
-        const average_score =
-          score_count > 0
-            ? Math.round((scores.reduce((sum, s) => sum + s.score, 0) / score_count) * 10) / 10
-            : null;
-        return {
-          id: dish.id,
-          name: dish.name,
-          description: dish.description,
-          average_score,
-          score_count,
-          section_name: section.name,
-        };
-      }),
+      section.dishes.map(dish => ({
+        id: dish.id,
+        name: dish.name,
+        description: dish.description,
+        ...summarizeScores(dish.scores ?? []),
+        section_name: section.name,
+      })),
     ),
   );
 

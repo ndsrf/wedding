@@ -20,6 +20,7 @@ import { SeatingConfig } from '@/components/admin/SeatingConfig';
 import { SeatingAssignment } from '@/components/admin/SeatingAssignment';
 import { SeatingLayout } from '@/components/admin/SeatingLayout';
 import WeddingSpinner from '@/components/shared/WeddingSpinner';
+import { useChangeApproved } from '@/hooks/useChangeApproved';
 import type { SeatingPlanData } from '@/types/api';
 
 type Tab = 'config' | 'assignment' | 'layout';
@@ -55,6 +56,7 @@ export function SeatingPageContent({ apiBase, header }: SeatingPageContentProps)
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+  useChangeApproved(fetchData);
 
   if (loading && !data) {
     return (

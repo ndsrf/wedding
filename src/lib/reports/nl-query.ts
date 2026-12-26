@@ -164,7 +164,7 @@ invite_sent_at TIMESTAMP, created_at TIMESTAMP
 ### tasting_scores
 id TEXT PK, participant_id TEXT FK→tasting_participants, dish_id TEXT FK→tasting_dishes,
 score INTEGER (1–10), notes TEXT, created_at TIMESTAMP
-**NOTE: No direct wedding_id — MUST JOIN through dishes or participants to scope by wedding. Shortest path: FROM tasting_scores sc JOIN tasting_dishes td ON sc.dish_id = td.id JOIN tasting_sections ts ON td.section_id = ts.id JOIN tasting_menus tm ON ts.menu_id = tm.id WHERE tm.wedding_id = $1. To get averages use AVG(score).**
+**NOTE: No direct wedding_id — MUST JOIN through dishes or participants to scope by wedding. Shortest path: FROM tasting_scores sc JOIN tasting_dishes td ON sc.dish_id = td.id JOIN tasting_sections ts ON td.section_id = ts.id JOIN tasting_menus tm ON ts.menu_id = tm.id WHERE tm.wedding_id = $1. score = 0 means a photo or note with no rating: to get averages use AVG(NULLIF(score, 0)) and count ratings with score > 0.**
 
 ## Strict Rules
 1. ONLY write SELECT statements. NEVER write INSERT, UPDATE, DELETE, DROP, CREATE, ALTER or any other statement.

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useChangeApproved } from '@/hooks/useChangeApproved';
 import { useTranslations, useFormatter } from 'next-intl';
 import { InvoiceForm } from './InvoiceForm';
 import { InvoiceDetail } from './InvoiceDetail';
@@ -122,6 +123,7 @@ export function InvoicesList({ externalPrefill, onExternalPrefillConsumed }: Inv
   }
 
   useEffect(() => { fetchData(); }, []);
+  useChangeApproved(fetchData);
 
   async function handleCreate(data: Record<string, unknown>) {
     await fetch('/api/planner/invoices', {

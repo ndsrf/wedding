@@ -12,6 +12,7 @@
  *   GEMINI_MODEL   - Optional, defaults to "gemini-3-flash-preview"
  */
 
+import { errorClass } from '@/lib/ai/agent/tracing';
 import OpenAI from 'openai';
 import { GoogleGenAI } from '@google/genai';
 import { ResourceType, Language } from '@prisma/client';
@@ -136,10 +137,10 @@ function extractJson(text: string): ParsedMenu | null {
     if (parsed && Array.isArray(parsed.sections)) {
       return parsed as ParsedMenu;
     }
-    console.error('[MENU_PARSER] Unexpected JSON shape:', cleaned.slice(0, 200));
+    console.error('[MENU_PARSER] Unexpected JSON shape, length:', cleaned.length);
     return null;
   } catch {
-    console.error('[MENU_PARSER] Failed to parse JSON:', cleaned.slice(0, 200));
+    console.error('[MENU_PARSER] Failed to parse JSON, length:', cleaned.length);
     return null;
   }
 }
@@ -215,7 +216,7 @@ export async function parseMenuFromFile(
 
     return result;
   } catch (error) {
-    console.error('[MENU_PARSER] Failed:', error);
+    console.error('[MENU_PARSER] Failed:', errorClass(error));
     return null;
   }
 }

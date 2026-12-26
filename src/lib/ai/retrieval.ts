@@ -11,6 +11,7 @@
 
 import { isVectorEnabled, vectorPrisma } from '@/lib/db/vector-prisma';
 import { generateEmbeddings } from './embeddings';
+import { errorClass } from './agent/tracing';
 
 export interface RetrievedChunk {
   content: string;
@@ -57,7 +58,7 @@ export async function retrieveChunks(params: RetrievalParams): Promise<Retrieved
   if (!isVectorEnabled() || !vectorPrisma) return [];
 
   const { query, weddingId, plannerId, role, topK = 5 } = params;
-  console.log(`[RETRIEVAL] Querying for: "${query}" | role: ${role} | weddingId: ${weddingId} | plannerId: ${plannerId}`);
+  console.log(`[RETRIEVAL] Querying | role: ${role} | weddingId: ${weddingId} | plannerId: ${plannerId} | queryLength: ${query.length}`);
 
   // Embed the query
   const [queryVector] = await generateEmbeddings([query]);
@@ -108,7 +109,7 @@ export async function retrieveChunks(params: RetrievalParams): Promise<Retrieved
              "docType" = 'SYSTEM_MANUAL'::"DocType"
              AND (
                metadata->>'role' = 'planner' 
-               OR (metadata->>'role' = 'admin' AND $4 IS NOT NULL)
+               OR (metadata->>'role' = 'admin' AND $4::text IS NOT NULL)
                OR metadata->>'role' IS NULL
              )
            )
@@ -122,9 +123,9 @@ export async function retrieveChunks(params: RetrievalParams): Promise<Retrieved
         weddingId ?? null,
       );
     }
-    console.log(`[RETRIEVAL] Found ${rows?.length ?? 0} matches:`, rows?.map(r => r.sourceName));
+    console.log(`[RETRIEVAL] Found ${rows?.length ?? 0} matches`);
   } catch (err) {
-    console.error('[RETRIEVAL] Error executing raw query:', err);
+    console.error('[RETRIEVAL] Error executing raw query:', errorClass(err));
     throw err;
   }
 

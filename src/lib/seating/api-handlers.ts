@@ -17,6 +17,18 @@ import type { GetSeatingPlanResponse, TableWithGuests, APIResponse } from '@/typ
 import { API_ERROR_CODES } from '@/types/api';
 import type { FamilyMember, LayoutElement } from '@/types/models';
 
+/**
+ * Locks table rows, always in the same order. Every write that seats guests takes
+ * this before it touches a guest, as NupciBot's seating approval does: locking a
+ * guest first deadlocks with whoever holds their table.
+ */
+function lockTables(db: Prisma.TransactionClient, weddingId: string, tableIds: string[]) {
+  return db.$executeRaw`
+    SELECT 1 FROM "tables"
+    WHERE "id" = ANY(${tableIds}::text[]) AND "wedding_id" = ${weddingId}
+    ORDER BY "id" FOR UPDATE`;
+}
+
 // ============================================================================
 // GET /seating – fetch full seating plan
 // ============================================================================
@@ -212,6 +224,8 @@ export async function updateSeatingAssignmentsHandler(
       });
 
       await prisma.$transaction(async (tx) => {
+        await lockTables(tx, weddingId, Object.keys(byTable));
+
         const unassignments = guestAssignments.filter((a) => !a.table_id);
         for (const a of unassignments) {
           await tx.familyMember.update({
@@ -310,6 +324,8 @@ export async function upsertTablesHandler(
     const { tables, delete_ids } = upsertTablesSchema.parse(body);
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockTables(tx, weddingId, [...delete_ids, ...tables.flatMap((t) => t.id ?? [])]);
+
       if (delete_ids.length > 0) {
         await tx.familyMember.updateMany({
           where: { table_id: { in: delete_ids }, family: { wedding_id: weddingId } },
@@ -516,11 +532,14 @@ export async function randomAssignHandler(weddingId: string): Promise<NextRespon
           ' '
         );
         const guestIds = Prisma.join(table.guests.map((id) => Prisma.sql`${id}::text`));
-        return prisma.$executeRaw`
-          UPDATE family_members
-          SET table_id = ${table.id}::text, seat_index = CASE id ${seatCases} END, seat_angle = NULL
-          WHERE id IN (${guestIds})
-        `;
+        return prisma.$transaction([
+          lockTables(prisma, weddingId, [table.id]),
+          prisma.$executeRaw`
+            UPDATE family_members
+            SET table_id = ${table.id}::text, seat_index = CASE id ${seatCases} END, seat_angle = NULL
+            WHERE id IN (${guestIds})
+          `,
+        ]);
       });
 
     const coupleTable = tableStates.find((t) => t.coupleAssigned);

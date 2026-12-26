@@ -134,6 +134,10 @@ export async function DELETE(request: NextRequest, { params }: Params) {
       where: { participant_id_dish_id: { participant_id: participant.id, dish_id: dishId } },
       data: { image_url: null },
     });
+    // Without its photo, an unrated row with no note holds nothing.
+    await prisma.tastingScore.deleteMany({
+      where: { participant_id: participant.id, dish_id: dishId, score: 0, notes: null },
+    });
   }
 
   return NextResponse.json({ success: true });

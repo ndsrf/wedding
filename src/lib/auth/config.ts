@@ -9,6 +9,7 @@ import NextAuth, { type NextAuthConfig, type User } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
 import FacebookProvider from 'next-auth/providers/facebook';
 import CredentialsProvider from 'next-auth/providers/credentials';
+import { isAccountActive } from '@/lib/auth/active-account';
 import { detectUserRole, mapAuthProvider } from '@/lib/auth/oauth';
 import type { AuthenticatedUser } from '@/types/api';
 
@@ -215,6 +216,17 @@ export const authOptions: NextAuthConfig = {
         } catch (error) {
           console.error('Role revalidation error:', error);
           // Keep existing token on error - don't break existing sessions
+        }
+      }
+
+      // Runs on every session read, so a removed or disabled account loses access
+      // at once. null ends the session and clears its cookie.
+      if (token.user && !account) {
+        try {
+          if (!(await isAccountActive(token.user))) return null;
+        } catch (error) {
+          // A database hiccup must not sign everyone out.
+          console.error('Account check error:', error instanceof Error ? error.name : 'unknown');
         }
       }
 

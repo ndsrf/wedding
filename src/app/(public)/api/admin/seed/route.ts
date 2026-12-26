@@ -6,10 +6,15 @@
  */
 
 import { NextResponse } from 'next/server';
+import { getCurrentUser, hasRole } from '@/lib/auth/middleware';
 import { seedDatabase } from '@/lib/db/seed';
 
 export async function POST() {
   try {
+    if (!hasRole(await getCurrentUser(), 'wedding_admin')) {
+      return NextResponse.json({ success: false, error: { message: 'Authentication required' } }, { status: 401 });
+    }
+
     console.log('[API] Starting database seed...');
     await seedDatabase();
 

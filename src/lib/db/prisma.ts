@@ -10,6 +10,7 @@ import { PrismaClient, Prisma } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool, PoolConfig } from 'pg'
 import { AsyncLocalStorage } from 'async_hooks'
+import { logPrismaError } from './error-log'
 
 // Type for the global prisma variable
 declare global {
@@ -48,12 +49,18 @@ const pool = new Pool(poolConfig)
 const adapter = new PrismaPg(pool as unknown as ConstructorParameters<typeof PrismaPg>[0])
 
 // Prisma Client configuration
-const prismaClientOptions: Prisma.PrismaClientOptions = {
+const prismaClientOptions = {
   adapter,
   log:
     process.env.NODE_ENV === 'development'
       ? ['query', 'error', 'warn']
-      : ['error'],
+      : [{ emit: 'event', level: 'error' }],
+} satisfies Prisma.PrismaClientOptions
+
+function createPrismaClient(): PrismaClient {
+  const client = new PrismaClient(prismaClientOptions)
+  if (process.env.NODE_ENV !== 'development') client.$on('error', logPrismaError)
+  return client
 }
 
 // Create Prisma Client singleton
@@ -61,7 +68,7 @@ const prismaClientOptions: Prisma.PrismaClientOptions = {
 // In development: reuse global instance to avoid creating multiple clients on hot reload
 export const prisma =
   global.prisma ||
-  new PrismaClient(prismaClientOptions)
+  createPrismaClient()
 
 // In development, save the client to the global object
 // This prevents creating multiple instances during hot reload

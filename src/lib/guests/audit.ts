@@ -18,7 +18,7 @@ interface AuditLogEntry {
 }
 
 /** Map an audit entry to the tracking event that stores it */
-function toTrackingEvent(entry: AuditLogEntry) {
+export function toTrackingEvent(entry: AuditLogEntry) {
   return {
     family_id: entry.family_id,
     wedding_id: entry.wedding_id,

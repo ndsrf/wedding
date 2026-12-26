@@ -6,13 +6,21 @@
  * Body: { tool: string, args?: Record<string, unknown> }
  *
  * Replaces the previous per-tool routes under /api/admin/mcp/* and
- * /api/planner/mcp/*. All tool business logic lives in tool-handlers.ts
- * and is shared with NupciBot (Vercel AI SDK adapter in tools.ts).
+ * /api/planner/mcp/*. Tools, their checks and their execution come from the
+ * registry shared with NupciBot (src/lib/ai/agent/registry.ts).
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { validateApiKey } from '@/lib/auth/api-key';
-import { callHandler } from '@/lib/ai/tool-handlers';
+import { executeTool, type ToolExecution } from '@/lib/ai/agent/registry';
+import { apiKeyToolContext, withApprovalLink } from '@/lib/ai/mcp-tool-defs';
+
+const STATUS: Partial<Record<ToolExecution['outcome'], number>> = {
+  unknown_tool: 404,
+  invalid_input: 400,
+  forbidden: 403,
+  exception: 500,
+};
 
 export async function POST(request: NextRequest) {
   // ── Auth ──────────────────────────────────────────────────────────────────
@@ -27,33 +35,20 @@ export async function POST(request: NextRequest) {
   }
 
   // ── Parse body ────────────────────────────────────────────────────────────
-  let body: { tool?: string; args?: Record<string, unknown> };
+  let body: { tool?: unknown; args?: unknown } | null;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { tool, args = {} } = body;
+  const { tool, args } = body ?? {};
   if (!tool || typeof tool !== 'string') {
     return NextResponse.json({ error: '"tool" field is required' }, { status: 400 });
   }
 
   // ── Dispatch ──────────────────────────────────────────────────────────────
-  try {
-    const result = await callHandler(tool, {
-      role: apiKeyCtx.role,
-      weddingId: apiKeyCtx.wedding_id,
-      plannerId: apiKeyCtx.planner_id,
-    }, args);
-
-    return NextResponse.json(result);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (message.startsWith('Unknown tool:')) {
-      return NextResponse.json({ error: message }, { status: 404 });
-    }
-    console.error('[MCP] dispatch error:', err);
-    return NextResponse.json({ error: 'Internal error' }, { status: 500 });
-  }
+  const { outcome, output } = await executeTool(tool, apiKeyToolContext(apiKeyCtx), args);
+  if (outcome === 'pending_approval') return NextResponse.json(withApprovalLink(output));
+  return NextResponse.json(output, { status: STATUS[outcome] ?? 200 });
 }

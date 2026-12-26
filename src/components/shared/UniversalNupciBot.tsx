@@ -36,21 +36,28 @@ export function UniversalNupciBot() {
   const variant = isPlannerPath || userRole === 'planner' ? 'planner' : 'admin';
   
   // 2. Determine wedding ID
-  // For planners, it might be in the URL params ([id])
+  // For planners, it is the [id] param, but only under /planner/weddings: other
+  // routes use [id] for other things and the chat API rejects unknown weddings
   // For admins, it might be in the session
-  const weddingId = (params?.id as string | undefined) || session?.user?.wedding_id;
+  const isPlannerWeddingPath = pathname?.startsWith('/planner/weddings/');
+  const weddingId =
+    (isPlannerWeddingPath ? (params?.id as string | undefined) : undefined) || session?.user?.wedding_id;
   
   // 3. Determine API endpoint and storage key
   const apiEndpoint = variant === 'planner'
     ? '/api/planner/nupcibot/chat' 
     : '/api/admin/nupcibot/chat';
     
-  const storageKey = variant === 'planner'
-    ? 'nupcibot_planner_state'
-    : 'nupcibot_admin_state';
+  // A planner gets one chat per wedding, so that a change proposed for one can
+  // never be approved while looking at another.
+  const plannerStorageKey =
+    isPlannerWeddingPath && weddingId ? `nupcibot_planner_state_${weddingId}` : 'nupcibot_planner_state';
+  const storageKey = variant === 'planner' ? plannerStorageKey : 'nupcibot_admin_state';
 
   return (
     <NupciBot
+      // Remounted on change: nothing in memory carries over to the next wedding.
+      key={storageKey}
       variant={variant}
       apiEndpoint={apiEndpoint}
       storageKey={storageKey}

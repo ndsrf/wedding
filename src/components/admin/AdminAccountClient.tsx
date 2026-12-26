@@ -72,6 +72,7 @@ export default function AdminAccountClient({
   saveUrl = '/api/admin/me',
 }: Props) {
   const t = useTranslations('admin.account');
+  const tAdmins = useTranslations('planner.admins');
 
   const [name, setName] = useState(admin.name);
   const [phone, setPhone] = useState(admin.phone ?? '');
@@ -89,6 +90,11 @@ export default function AdminAccountClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name.trim(), phone: phone.trim() || null }),
       });
+      if (res.status === 409) {
+        // The only conflict there is: the phone belongs to an admin of another wedding.
+        setError(tAdmins('phoneAlreadyRegistered'));
+        return;
+      }
       if (!res.ok) throw new Error('Error saving');
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);

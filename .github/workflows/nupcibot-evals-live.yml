@@ -1,0 +1,115 @@
+name: NupciBot Live Evals
+
+# Runs the eval cases against the real OpenAI model, which costs money and needs
+# a secret. Never on pull requests: those run the scripted evals in main.yml.
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'evals/**'
+      - 'vitest.evals.config.ts'
+      - 'src/lib/ai/agent/**'
+      - 'src/lib/ai/proposals/**'
+      - 'src/lib/ai/tools.ts'
+      - 'src/lib/ai/tool-handlers.ts'
+      - 'src/lib/ai/provider.ts'
+      - '.github/workflows/nupcibot-evals-live.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  check-secret:
+    name: Check for the API key
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: Check OPENAI_EVALS_API_KEY
+        id: check
+        run: |
+          if [ -n "$OPENAI_EVALS_API_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            message="Live evals skipped: the OPENAI_EVALS_API_KEY secret is not set. See \"NupciBot Evals\" in README.md."
+            echo "::notice title=NupciBot live evals::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          OPENAI_EVALS_API_KEY: ${{ secrets.OPENAI_EVALS_API_KEY }}
+
+  live-evals:
+    name: Live Evals
+    needs: check-secret
+    if: needs.check-secret.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: wedding_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://test:test@localhost:5432/wedding_test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Upgrade npm
+        run: npm install -g npm@11
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Run database migrations
+        run: npx prisma migrate deploy
+
+      - name: Run live evals
+        run: npm run evals:live
+        env:
+          OPENAI_EVALS_API_KEY: ${{ secrets.OPENAI_EVALS_API_KEY }}
+          # Set this repository variable if production does not use the default model.
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          NEXTAUTH_SECRET: test-secret-for-ci
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nupcibot-live-evals
+          path: |
+            evals/reports/live-evals.json
+            evals/reports/live-evals.md
+          if-no-files-found: warn
+          retention-days: 30

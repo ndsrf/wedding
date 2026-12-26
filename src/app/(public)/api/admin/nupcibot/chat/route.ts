@@ -10,11 +10,13 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/middleware';
-import { generateNupciBotReply, type ChatMessage } from '@/lib/ai/nupcibot';
+import { generateNupciBotReply } from '@/lib/ai/nupcibot';
 import { streamRagChat } from '@/lib/ai/rag-chat';
+import { MAX_MESSAGE_LENGTH, parseConversationId, parseHistory } from '@/lib/ai/agent/chat-input';
 import { isVectorEnabled } from '@/lib/db/vector-prisma';
 import { handleCoupleSongRequest } from '@/lib/ai/song-assistant';
 import { prisma } from '@/lib/db/prisma';
+import { errorClass } from '@/lib/ai/agent/tracing';
 import type { APIResponse } from '@/types/api';
 import { API_ERROR_CODES } from '@/types/api';
 
@@ -23,11 +25,12 @@ export async function POST(request: NextRequest) {
     const user = await requireRole('wedding_admin');
 
     const body = await request.json();
-    const { message, history = [], language = 'EN', userName } = body as {
+    const { message, history, language = 'EN', userName, conversationId } = body as {
       message: string;
-      history: ChatMessage[];
+      history?: unknown;
       language?: string;
       userName?: string;
+      conversationId?: unknown;
     };
 
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
@@ -38,8 +41,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 400 });
     }
 
-    // Cap history at last 20 messages
-    const cappedHistory = history.slice(-20);
+    const userMessage = message.trim().slice(0, MAX_MESSAGE_LENGTH);
+    const cappedHistory = parseHistory(history);
 
     // Give the couple the same song-request shortcut guests get over
     // WhatsApp (see handleSongRequest in song-assistant.ts) — if this
@@ -50,33 +53,34 @@ export async function POST(request: NextRequest) {
       try {
         const wedding = await prisma.wedding.findUnique({ where: { id: user.wedding_id } });
         if (wedding) {
-          const songResult = await handleCoupleSongRequest({ wedding, message: message.trim(), history: cappedHistory, language });
+          const songResult = await handleCoupleSongRequest({ wedding, message: userMessage, history: cappedHistory, language });
           if (songResult) {
             const response: APIResponse<{ reply: string }> = { success: true, data: { reply: songResult.replyText } };
             return NextResponse.json(response, { status: 200 });
           }
         }
       } catch (err) {
-        console.error('[NUPCIBOT] Couple song assistant failed, falling back to normal reply:', err);
+        console.error('[NUPCIBOT] Couple song assistant failed, falling back to normal reply:', errorClass(err));
       }
     }
 
     if (isVectorEnabled()) {
-      console.log(`[NUPCIBOT] Starting RAG chat stream for ${user.email} (wedding: ${user.wedding_id})`);
+      console.log(`[NUPCIBOT] Starting RAG chat stream for user ${user.id} (wedding: ${user.wedding_id})`);
       return streamRagChat({
-        userMessage: message.trim(),
+        userMessage,
         history: cappedHistory,
         language,
         userName,
         weddingId: user.wedding_id,
         plannerId: user.planner_id,
         role: 'wedding_admin',
+        actor: { id: user.id, channel: 'web', conversationId: parseConversationId(conversationId) },
       });
     }
 
     // Fallback: non-streaming JSON response
     const reply = await generateNupciBotReply(
-      message.trim(),
+      userMessage,
       cappedHistory,
       language,
       userName,
@@ -117,7 +121,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 403 });
     }
 
-    console.error('[NUPCIBOT] Chat error:', error);
+    console.error('[NUPCIBOT] Chat error:', errorClass(error));
     const response: APIResponse = {
       success: false,
       error: { code: API_ERROR_CODES.INTERNAL_ERROR, message: 'Failed to generate reply' },

@@ -1,16 +1,7 @@
 /**
- * Regression test for the "search_knowledge_base missing from /mcp's
- * tools/list" bug: the /mcp route (src/app/(public)/mcp/route.ts) advertises
- * tools via getToolDefs() (src/lib/ai/mcp-tool-defs.ts) — a hand-maintained
- * JSON-Schema copy of the tool() definitions built by buildTools()
- * (src/lib/ai/tools.ts) for external MCP clients like Claude Desktop, kept
- * in a separate module because Next.js route files may only export the
- * whitelisted route handlers/config. That hand-maintained copy can silently
- * drift from the real tool set.
- *
- * This asserts, for both roles, that the set of tool names advertised by
- * getToolDefs() exactly matches the set of tool names actually returned by
- * buildTools() — so a tool added to one but not the other fails the build.
+ * buildTools() (AI SDK) and getToolDefs() (MCP tools/list) both derive from the
+ * registry. These tests pin that both channels offer the same tools, with the
+ * same descriptions and schemas, and that no tool exposes a way to commit.
  */
 
 // Neither getToolDefs() nor buildTools() touches the database at construction
@@ -21,17 +12,19 @@
 jest.mock('@/lib/db/prisma', () => ({ prisma: {} }));
 
 // The 'ai' package ships an ESM-only dist that Jest's CJS runner can't parse.
-// tools.ts only needs tool()/zodSchema() at construction time (this test never
+// tools.ts only needs tool()/jsonSchema() at construction time (this test never
 // calls a tool's execute()), so a minimal pass-through mock is enough.
 jest.mock('ai', () => ({
   tool: (def: unknown) => def,
-  zodSchema: (schema: unknown) => schema,
+  jsonSchema: (schema: unknown) => schema,
 }));
 
 // retrieval.ts transitively imports embeddings.ts -> provider.ts -> the
 // @ai-sdk/* packages, which are ESM-only for the same reason as 'ai' above.
 jest.mock('@/lib/ai/retrieval', () => ({ retrieveChunks: jest.fn() }));
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { getToolDefs } from '@/lib/ai/mcp-tool-defs';
 import { buildTools } from '@/lib/ai/tools';
 import type { ApiKeyContext } from '@/lib/auth/api-key';
@@ -45,7 +38,7 @@ function names(defs: { name: string }[]): string[] {
 
 describe('mcp route tools/list stays in sync with buildTools()', () => {
   it('advertises exactly the tools buildTools() returns for a wedding_admin', () => {
-    const ctx: ApiKeyContext = { role: 'wedding_admin', wedding_id: WEDDING_ID, planner_id: PLANNER_ID };
+    const ctx: ApiKeyContext = { key_id: 'key-1', role: 'wedding_admin', wedding_id: WEDDING_ID, planner_id: PLANNER_ID };
     const advertised = names(getToolDefs(ctx));
     const actual = names(Object.keys(buildTools({ role: 'wedding_admin', weddingId: WEDDING_ID, plannerId: PLANNER_ID })).map((name) => ({ name })));
 
@@ -53,7 +46,7 @@ describe('mcp route tools/list stays in sync with buildTools()', () => {
   });
 
   it('advertises exactly the tools buildTools() returns for a planner', () => {
-    const ctx: ApiKeyContext = { role: 'planner', wedding_id: WEDDING_ID, planner_id: PLANNER_ID };
+    const ctx: ApiKeyContext = { key_id: 'key-1', role: 'planner', wedding_id: WEDDING_ID, planner_id: PLANNER_ID };
     const advertised = names(getToolDefs(ctx));
     const actual = names(Object.keys(buildTools({ role: 'planner', weddingId: WEDDING_ID, plannerId: PLANNER_ID })).map((name) => ({ name })));
 
@@ -61,7 +54,7 @@ describe('mcp route tools/list stays in sync with buildTools()', () => {
   });
 
   it('never advertises planner-only tools to a wedding_admin', () => {
-    const ctx: ApiKeyContext = { role: 'wedding_admin', wedding_id: WEDDING_ID, planner_id: PLANNER_ID };
+    const ctx: ApiKeyContext = { key_id: 'key-1', role: 'wedding_admin', wedding_id: WEDDING_ID, planner_id: PLANNER_ID };
     const advertised = names(getToolDefs(ctx));
 
     expect(advertised).not.toContain('get_planner_weddings');
@@ -70,7 +63,39 @@ describe('mcp route tools/list stays in sync with buildTools()', () => {
   });
 
   it('includes search_knowledge_base for both roles (regression: was missing entirely)', () => {
-    expect(names(getToolDefs({ role: 'wedding_admin', wedding_id: WEDDING_ID, planner_id: PLANNER_ID }))).toContain('search_knowledge_base');
-    expect(names(getToolDefs({ role: 'planner', wedding_id: WEDDING_ID, planner_id: PLANNER_ID }))).toContain('search_knowledge_base');
+    expect(names(getToolDefs({ role: 'wedding_admin' }))).toContain('search_knowledge_base');
+    expect(names(getToolDefs({ role: 'planner' }))).toContain('search_knowledge_base');
   });
+
+  it.each(['wedding_admin', 'planner'] as const)('gives both channels identical definitions (%s)', (role) => {
+    const tools = buildTools({ role, weddingId: WEDDING_ID, plannerId: PLANNER_ID });
+    for (const def of getToolDefs({ role })) {
+      expect(tools[def.name]).toMatchObject({ description: def.description, inputSchema: def.inputSchema });
+    }
+  });
+
+  it('never mentions confirm in a schema or description, and accepts no unknown keys', () => {
+    for (const def of getToolDefs({ role: 'planner' })) {
+      expect(JSON.stringify(def)).not.toMatch(/confirm:|confirm-gated|confirmation_required|"confirm"/i);
+      expect(def.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+    }
+  });
+});
+
+// The stdio server keeps its own hand-written definitions, and its dependencies
+// are not installed here, so its source is checked as text.
+describe('mcp-server (stdio)', () => {
+  const source = readFileSync(join(process.cwd(), 'mcp-server/src/index.ts'), 'utf8');
+
+  it('has no trace of the old confirm flag', () => {
+    expect(source).not.toMatch(/\bconfirm\s*:|confirmation_required|CONFIRM_DESC/);
+  });
+
+  it.each(['update_family_rsvp', 'assign_family_to_table', 'record_invoice_payment'])(
+    'says that %s needs approval through a link',
+    (name) => {
+      const definition = source.slice(source.indexOf(`name: '${name}'`)).split('inputSchema')[0];
+      expect(definition).toContain('APPROVAL_DESC');
+    },
+  );
 });
