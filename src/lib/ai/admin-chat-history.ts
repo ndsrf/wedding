@@ -20,14 +20,31 @@ import type { ChatMessage } from './nupcibot';
 
 const MAX_TURNS = 6;
 
+export type AdminChatMessage = ChatMessage & {
+  /** The turn prepared a change, so a bare yes or no is about that. */
+  awaitsApproval?: boolean;
+};
+
 /** Returns the admin's recent WhatsApp turns with NupciBot, oldest first. Empty if none/expired/Redis unavailable. */
-export async function getAdminWhatsappHistory(adminId: string): Promise<ChatMessage[]> {
-  return (await getCached<ChatMessage[]>(CACHE_KEYS.adminWhatsappChat(adminId))) ?? [];
+export async function getAdminWhatsappHistory(adminId: string): Promise<AdminChatMessage[]> {
+  return (await getCached<AdminChatMessage[]>(CACHE_KEYS.adminWhatsappChat(adminId))) ?? [];
+}
+
+/** Whether a bare yes or no would be answering the assistant rather than a pending approval. */
+export function endsWithOpenQuestion(history: AdminChatMessage[]): boolean {
+  const last = history.at(-1);
+  // Trailing emoji, quotes or formatting may follow the question mark.
+  return last?.role === 'assistant' && !last.awaitsApproval && /\?[^\p{L}\p{N}?]*$/u.test(last.content);
 }
 
 /** Appends one user+assistant turn, capped to the last MAX_TURNS*2 messages, refreshing the TTL. */
-export async function appendAdminWhatsappTurn(adminId: string, userMessage: string, assistantReply: string): Promise<void> {
+export async function appendAdminWhatsappTurn(
+  adminId: string,
+  userMessage: string,
+  assistantReply: string,
+  options: { awaitsApproval?: boolean } = {},
+): Promise<void> {
   const history = await getAdminWhatsappHistory(adminId);
-  history.push({ role: 'user', content: userMessage }, { role: 'assistant', content: assistantReply });
+  history.push({ role: 'user', content: userMessage }, { role: 'assistant', content: assistantReply, ...options });
   await setCached(CACHE_KEYS.adminWhatsappChat(adminId), history.slice(-MAX_TURNS * 2), CACHE_TTL.ADMIN_WHATSAPP_CHAT);
 }

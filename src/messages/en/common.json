@@ -3847,7 +3847,20 @@
   "weddingAssistant": {
     "contactCoupleSuffix": "For a more personal answer, feel free to contact the couple directly."
   },
+  "nupcibotFallbacks": {
+    "timeout": "Sorry, that took too long and I could not finish. Please try again, perhaps with a more specific question.",
+    "error": "Sorry, something went wrong and I could not answer. Please try again in a moment.",
+    "maybeSaved": "Sorry, I could not finish my answer. Some changes may already have been saved, so please check before asking again.",
+    "pendingApproval": "I prepared a change and it is waiting for your approval. Nothing has been applied yet."
+  },
   "nupcibotProposals": {
+    "whatsapp": {
+      "instruction": "Reply YES {code} to confirm or NO {code} to cancel. It expires in {minutes} minutes.",
+      "cannotApprove": "This change cannot be approved here. Nothing has been applied.",
+      "codeReminder": "You have a change waiting for your approval. To decide, reply YES or NO followed by its 4-digit code, one change per message.",
+      "interrupted": "Sorry, I could not finish handling your message. Some changes may already have been saved, so please check before sending it again.",
+      "ambiguousPhone": "This phone number is registered for more than one wedding, so I cannot tell which wedding you mean and have done nothing. Please ask your planner to correct the number."
+    },
     "titles": {
       "update_family_rsvp": "Update RSVP",
       "assign_family_to_table": "Assign seats",

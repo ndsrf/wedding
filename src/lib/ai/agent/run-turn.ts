@@ -9,6 +9,11 @@
 
 import { isStepCount, NoSuchToolError, streamText, type LanguageModel } from 'ai';
 import { Language, ResourceType } from '@prisma/client';
+import de from '@/messages/de/common.json';
+import en from '@/messages/en/common.json';
+import es from '@/messages/es/common.json';
+import fr from '@/messages/fr/common.json';
+import it from '@/messages/it/common.json';
 import { prisma } from '@/lib/db/prisma';
 import { checkResourceLimit, formatLimitError, recordResourceUsage } from '@/lib/license/usage';
 import type { ChatMessage } from '../nupcibot';
@@ -78,39 +83,14 @@ const MIN_TOTAL_MS = 1_000;
 /** Past this share of the time budget, a turn that already ran tools must answer with what it has. */
 const WRAP_UP_AT = 0.6;
 
-type FallbackKind = 'timeout' | 'error' | 'maybeSaved' | 'pendingApproval';
+type FallbackKind = keyof typeof en.nupcibotFallbacks;
 
 const FALLBACKS: Record<Language, Record<FallbackKind, string>> = {
-  EN: {
-    timeout: 'Sorry, that took too long and I could not finish. Please try again, perhaps with a more specific question.',
-    error: 'Sorry, something went wrong and I could not answer. Please try again in a moment.',
-    maybeSaved: 'Sorry, I could not finish my answer. Some changes may already have been saved, so please check before asking again.',
-    pendingApproval: 'I prepared a change and it is waiting for your approval. Nothing has been applied yet.',
-  },
-  ES: {
-    timeout: 'Lo siento, he tardado demasiado y no he podido terminar. Inténtalo de nuevo, quizá con una pregunta más concreta.',
-    error: 'Lo siento, algo ha fallado y no he podido responder. Inténtalo de nuevo en un momento.',
-    maybeSaved: 'Lo siento, no he podido terminar la respuesta. Puede que algunos cambios ya se hayan guardado, así que compruébalo antes de volver a pedirlo.',
-    pendingApproval: 'He preparado un cambio y está pendiente de tu aprobación. Todavía no se ha aplicado nada.',
-  },
-  FR: {
-    timeout: "Désolé, cela a pris trop de temps et je n'ai pas pu terminer. Réessayez, peut-être avec une question plus précise.",
-    error: "Désolé, un problème est survenu et je n'ai pas pu répondre. Réessayez dans un instant.",
-    maybeSaved: "Désolé, je n'ai pas pu terminer ma réponse. Certaines modifications ont peut-être déjà été enregistrées : vérifiez avant de refaire la demande.",
-    pendingApproval: "J'ai préparé une modification qui attend votre approbation. Rien n'a encore été appliqué.",
-  },
-  IT: {
-    timeout: 'Mi dispiace, ci è voluto troppo tempo e non sono riuscito a finire. Riprova, magari con una domanda più specifica.',
-    error: 'Mi dispiace, qualcosa è andato storto e non sono riuscito a rispondere. Riprova tra un momento.',
-    maybeSaved: 'Mi dispiace, non sono riuscito a completare la risposta. Alcune modifiche potrebbero essere già state salvate: controlla prima di ripetere la richiesta.',
-    pendingApproval: 'Ho preparato una modifica che è in attesa della tua approvazione. Non è ancora stato applicato nulla.',
-  },
-  DE: {
-    timeout: 'Es hat leider zu lange gedauert und ich konnte nicht fertig werden. Bitte versuche es noch einmal, vielleicht mit einer genaueren Frage.',
-    error: 'Leider ist etwas schiefgelaufen und ich konnte nicht antworten. Bitte versuche es gleich noch einmal.',
-    maybeSaved: 'Leider konnte ich meine Antwort nicht beenden. Einige Änderungen wurden möglicherweise schon gespeichert. Bitte prüfe das, bevor du noch einmal fragst.',
-    pendingApproval: 'Ich habe eine Änderung vorbereitet, die auf deine Freigabe wartet. Es wurde noch nichts übernommen.',
-  },
+  EN: en.nupcibotFallbacks,
+  ES: es.nupcibotFallbacks,
+  FR: fr.nupcibotFallbacks,
+  IT: it.nupcibotFallbacks,
+  DE: de.nupcibotFallbacks,
 };
 
 function toLanguage(language: unknown): Language {

@@ -32,7 +32,13 @@ describe('parseDecision', () => {
     'sí', 'Yes!', 'no', 'oui', 'nein', '4821', 'si 482', 'si 48210', 'si 48 21', 'si 4.821', 'si 4821?', '4821 si',
     'si no 4821', 'no confirmo 4821', 'no 4821 no', 'si 4821 si 1234', 'si 4821\nno 1234', 'si ٤٨٢١',
   ])('does not act on an incomplete decision: %j', (message) => {
-    expect(parseDecision(message)).toEqual({ kind: 'incomplete' });
+    expect(parseDecision(message)).toEqual({ kind: 'incomplete', bare: expect.any(Boolean) });
+  });
+
+  it.each([
+    ['sí', true], ['Yes!', true], ['no', true], ['si no', true], ['4821', false], ['si 482', false], ['4821 si', false],
+  ])('knows whether %j could answer a question: %s', (message, bare) => {
+    expect(parseDecision(message)).toEqual({ kind: 'incomplete', bare });
   });
 
   it.each([

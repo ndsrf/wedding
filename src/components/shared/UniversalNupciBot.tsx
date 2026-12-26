@@ -48,12 +48,16 @@ export function UniversalNupciBot() {
     ? '/api/planner/nupcibot/chat' 
     : '/api/admin/nupcibot/chat';
     
-  const storageKey = variant === 'planner'
-    ? 'nupcibot_planner_state'
-    : 'nupcibot_admin_state';
+  // A planner gets one chat per wedding, so that a change proposed for one can
+  // never be approved while looking at another.
+  const plannerStorageKey =
+    isPlannerWeddingPath && weddingId ? `nupcibot_planner_state_${weddingId}` : 'nupcibot_planner_state';
+  const storageKey = variant === 'planner' ? plannerStorageKey : 'nupcibot_admin_state';
 
   return (
     <NupciBot
+      // Remounted on change: nothing in memory carries over to the next wedding.
+      key={storageKey}
       variant={variant}
       apiEndpoint={apiEndpoint}
       storageKey={storageKey}

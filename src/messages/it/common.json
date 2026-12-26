@@ -3777,7 +3777,20 @@
   "weddingAssistant": {
     "contactCoupleSuffix": "Per una risposta più personale, non esitare a contattare direttamente gli sposi."
   },
+  "nupcibotFallbacks": {
+    "timeout": "Mi dispiace, ci è voluto troppo tempo e non sono riuscito a finire. Riprova, magari con una domanda più specifica.",
+    "error": "Mi dispiace, qualcosa è andato storto e non sono riuscito a rispondere. Riprova tra un momento.",
+    "maybeSaved": "Mi dispiace, non sono riuscito a completare la risposta. Alcune modifiche potrebbero essere già state salvate: controlla prima di ripetere la richiesta.",
+    "pendingApproval": "Ho preparato una modifica che è in attesa della tua approvazione. Non è ancora stato applicato nulla."
+  },
   "nupcibotProposals": {
+    "whatsapp": {
+      "instruction": "Rispondi SI {code} per confermare o NO {code} per annullare. Scade tra {minutes} minuti.",
+      "cannotApprove": "Questa modifica non può essere approvata qui. Non è stato applicato nulla.",
+      "codeReminder": "Hai una modifica in attesa di approvazione. Per decidere, rispondi SI o NO seguito dal suo codice di 4 cifre, una modifica per messaggio.",
+      "interrupted": "Mi dispiace, non sono riuscito a finire di elaborare il tuo messaggio. Alcune modifiche potrebbero essere già state salvate: controlla prima di inviarlo di nuovo.",
+      "ambiguousPhone": "Questo numero è registrato per più di un matrimonio, quindi non posso sapere a quale matrimonio ti riferisci e non ho fatto nulla. Chiedi al tuo wedding planner di correggere il numero."
+    },
     "titles": {
       "update_family_rsvp": "Aggiorna la conferma di presenza",
       "assign_family_to_table": "Assegna i posti",

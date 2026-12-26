@@ -3836,7 +3836,20 @@
   "weddingAssistant": {
     "contactCoupleSuffix": "Para una respuesta más personal, puedes contactar directamente con los novios."
   },
+  "nupcibotFallbacks": {
+    "timeout": "Lo siento, he tardado demasiado y no he podido terminar. Inténtalo de nuevo, quizá con una pregunta más concreta.",
+    "error": "Lo siento, algo ha fallado y no he podido responder. Inténtalo de nuevo en un momento.",
+    "maybeSaved": "Lo siento, no he podido terminar la respuesta. Puede que algunos cambios ya se hayan guardado, así que compruébalo antes de volver a pedirlo.",
+    "pendingApproval": "He preparado un cambio y está pendiente de tu aprobación. Todavía no se ha aplicado nada."
+  },
   "nupcibotProposals": {
+    "whatsapp": {
+      "instruction": "Responde SI {code} para confirmar o NO {code} para cancelar. Caduca en {minutes} minutos.",
+      "cannotApprove": "Este cambio no se puede aprobar por aquí. No se ha aplicado nada.",
+      "codeReminder": "Tienes un cambio pendiente de aprobación. Para decidir, responde SI o NO seguido de su código de 4 cifras, un cambio por mensaje.",
+      "interrupted": "Lo siento, no he podido terminar de procesar tu mensaje. Puede que algunos cambios ya se hayan guardado, así que compruébalo antes de volver a enviarlo.",
+      "ambiguousPhone": "Este número está registrado en más de una boda, así que no puedo saber a qué boda te refieres y no he hecho nada. Pide a tu wedding planner que corrija el número."
+    },
     "titles": {
       "update_family_rsvp": "Actualizar confirmación de asistencia",
       "assign_family_to_table": "Asignar asientos",

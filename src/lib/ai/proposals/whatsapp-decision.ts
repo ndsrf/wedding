@@ -28,7 +28,7 @@ const REJECT_WORDS = new Set([
 export type ParsedDecision =
   | { kind: 'decision'; decision: 'confirm' | 'reject'; code: string }
   /** A bare yes or no, a bare code, or a malformed decision. Never enough to act on. */
-  | { kind: 'incomplete' };
+  | { kind: 'incomplete'; /** Only yes/no words: it may answer a question. */ bare: boolean };
 
 const isCode = (token: string) => /^[0-9]{4}$/.test(token);
 
@@ -44,7 +44,7 @@ export function parseDecision(message: string): ParsedDecision | null {
   }
   const onlyDecisionParts = tokens.every((token) => isKeyword(token) || /^\p{N}+$/u.test(token));
   if (onlyDecisionParts && (tokens.some(isKeyword) || (tokens.length === 1 && isCode(word)))) {
-    return { kind: 'incomplete' };
+    return { kind: 'incomplete', bare: tokens.every(isKeyword) };
   }
   return null;
 }
@@ -65,6 +65,15 @@ function pendingWithCode(adminId: string) {
 export async function isAwaitingCode(adminId: string): Promise<boolean> {
   const now = new Date();
   return (await pendingWithCode(adminId)).some((p) => p.expires_at > now && p.code_attempts < MAX_CODE_ATTEMPTS);
+}
+
+/** Whether the admin was ever sent this code, whatever became of its proposal. */
+export async function wasSentCode(adminId: string, code: string): Promise<boolean> {
+  const sent = await prisma.agentActionProposal.findMany({
+    where: { actor_id: adminId, code_hash: { not: null } },
+    select: { id: true, code_hash: true },
+  });
+  return sent.some((p) => codeMatches(p.id, code, p.code_hash!));
 }
 
 /**

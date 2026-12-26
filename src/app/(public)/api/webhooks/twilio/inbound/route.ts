@@ -21,13 +21,13 @@ import { prisma } from '@/lib/db/prisma';
 import { validateTwilioSignature } from '@/lib/webhooks/twilio-validator';
 import { generateWeddingReply, type InvitationTemplateContext, type LocationContext, type MenuContext, type ItineraryItemContext } from '@/lib/ai/wedding-assistant';
 import { handleSongRequest, handleCoupleSongRequest } from '@/lib/ai/song-assistant';
-import { getAdminWhatsappHistory, appendAdminWhatsappTurn } from '@/lib/ai/admin-chat-history';
+import { endsWithOpenQuestion, getAdminWhatsappHistory, appendAdminWhatsappTurn } from '@/lib/ai/admin-chat-history';
 import { generateNupciBotReply } from '@/lib/ai/nupcibot';
 import { runTurn } from '@/lib/ai/agent/run-turn';
 import type { PendingApprovalResult } from '@/lib/ai/agent/types';
 import { decideByCode } from '@/lib/ai/proposals';
 import { localizeDecision } from '@/lib/ai/proposals/localize';
-import { isAwaitingCode, maskPendingCodes, parseDecision, withoutCode } from '@/lib/ai/proposals/whatsapp-decision';
+import { isAwaitingCode, maskPendingCodes, parseDecision, wasSentCode, withoutCode } from '@/lib/ai/proposals/whatsapp-decision';
 import { claimMessage, saveReply, type MessageClaim } from '@/lib/ai/proposals/whatsapp-inbox';
 import { buildApprovalMessage, composeReply, whatsappTexts } from '@/lib/ai/proposals/whatsapp-reply';
 import { isVectorEnabled } from '@/lib/db/vector-prisma';
@@ -251,7 +251,11 @@ async function answerAdmin({ admin, body, receivedAt }: AdminMessage): Promise<s
 
   // --- Approval decisions, never seen by a model ---------------------------
   const parsed = parseDecision(body);
-  if (parsed?.kind === 'decision') {
+  // A yes/no and a number with no code behind it ("no, 2027") is conversation.
+  if (
+    parsed?.kind === 'decision' &&
+    ((await isAwaitingCode(admin.id)) || (await wasSentCode(admin.id, parsed.code)))
+  ) {
     const result = await decideByCode(
       { id: admin.id, role: 'wedding_admin', weddingId: admin.wedding_id, channel: 'whatsapp' },
       parsed.code,
@@ -262,18 +266,23 @@ async function answerAdmin({ admin, body, receivedAt }: AdminMessage): Promise<s
     await appendAdminWhatsappTurn(admin.id, withoutCode(body), outcome);
     return composeReply(outcome);
   }
-  if (parsed?.kind === 'incomplete' && (await isAwaitingCode(admin.id))) {
-    return [whatsappTexts(language).codeReminder];
-  }
-
-  const userMessage = await maskPendingCodes(admin.id, body);
 
   // Admin WhatsApp messages aren't logged as TrackingEvent (that model
   // requires a family_id, which an admin message doesn't have), so
   // reconstruct short-lived history from Redis instead — without it,
   // a clarifying "which song?" and the guest's next message ("Bohemian
   // Rhapsody by Queen") would look like two disconnected messages.
-  const history = await getAdminWhatsappHistory(admin.id);
+  const stored = await getAdminWhatsappHistory(admin.id);
+  if (
+    parsed?.kind === 'incomplete' &&
+    !(parsed.bare && endsWithOpenQuestion(stored)) &&
+    (await isAwaitingCode(admin.id))
+  ) {
+    return [whatsappTexts(language).codeReminder];
+  }
+
+  const userMessage = await maskPendingCodes(admin.id, body);
+  const history = stored.map(({ role, content }) => ({ role, content }));
 
   // Give the couple's own song requests the same shortcut guests get
   // (see handleSongRequest below) — if this message looks like a song
@@ -311,7 +320,7 @@ async function answerAdmin({ admin, body, receivedAt }: AdminMessage): Promise<s
   }
 
   // Only the model's own text: the approval codes added below must stay out.
-  if (text) void appendAdminWhatsappTurn(admin.id, userMessage, text);
+  void appendAdminWhatsappTurn(admin.id, userMessage, text ?? '', { awaitsApproval: proposals.length > 0 });
 
   const approvals: string[] = [];
   for (const proposal of proposals) approvals.push(await buildApprovalMessage(proposal, language));

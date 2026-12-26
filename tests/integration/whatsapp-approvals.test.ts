@@ -16,6 +16,7 @@ jest.mock('@/lib/ai/retrieval', () => ({ retrieveChunks: jest.fn() }));
 jest.mock('@/lib/db/vector-prisma', () => ({ isVectorEnabled: () => true }));
 jest.mock('@/lib/guests/api-handlers', () => ({ invalidateStatsForWedding: jest.fn() }));
 jest.mock('@/lib/ai/admin-chat-history', () => ({
+  ...jest.requireActual('@/lib/ai/admin-chat-history'),
   getAdminWhatsappHistory: jest.fn(),
   appendAdminWhatsappTurn: jest.fn(),
 }));
@@ -288,6 +289,40 @@ describe('a yes or no without its code', () => {
     for (const message of ['sí', 'no', code]) expect(await send(message)).toContain(texts.codeReminder);
     expect(mockTurn).not.toHaveBeenCalled();
     expect(await attendance()).toEqual([null, null]);
+  });
+
+  const lastSaid = (content: string, awaitsApproval?: boolean) =>
+    (getAdminWhatsappHistory as jest.Mock).mockResolvedValue([{ role: 'assistant', content, awaitsApproval }]);
+
+  it('answers the model when it has just asked something, even with a code pending', async () => {
+    proposeOnTurn();
+    await send('los García vienen');
+    lastSaid('¿Te refieres a los García López? 🙂');
+    mockTurn.mockClear();
+    mockTurn.mockResolvedValue({ outcome: 'completed', text: 'Vale', toolCalls: [], proposals: [] });
+    expect(await send('sí')).toContain('Vale');
+    expect(mockTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userMessage: 'sí',
+        history: [{ role: 'assistant', content: '¿Te refieres a los García López? 🙂' }],
+      }),
+    );
+    expect(await attendance()).toEqual([null, null]);
+  });
+
+  it('still reminds when the question came with the change itself', async () => {
+    proposeOnTurn('¿Lo confirmas?');
+    await send('los García vienen');
+    expect(mockAppend).toHaveBeenLastCalledWith(adminId, 'los García vienen', '¿Lo confirmas?', { awaitsApproval: true });
+    lastSaid('¿Lo confirmas?', true);
+    mockTurn.mockClear();
+    expect(await send('sí')).toContain(texts.codeReminder);
+    expect(mockTurn).not.toHaveBeenCalled();
+  });
+
+  it('treats a no followed by a number as conversation when no code was ever sent', async () => {
+    expect(await send('no, 2027')).toContain('Hola Ana');
+    expect(mockTurn).toHaveBeenCalledWith(expect.objectContaining({ userMessage: 'no, 2027' }));
   });
 
   it('goes to the model when nothing is pending', async () => {
