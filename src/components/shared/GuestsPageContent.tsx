@@ -715,7 +715,10 @@ export function GuestsPageContent({
 
   const apiErrorMessage = (error?: { code?: string; message?: string; details?: { members?: SeatedMember[] } }) => {
     if (error?.code === 'GUEST_SEATED' && error.details?.members) {
-      return t('admin.guests.seatedRsvp.blocked', { names: describeSeated(error.details.members) });
+      const names = describeSeated(error.details.members, (m) =>
+        t('admin.guests.seatedRsvp.member', { name: m.name, table: m.tableNumber ?? '?' }),
+      );
+      return t('admin.guests.seatedRsvp.blocked', { names });
     }
     return error?.message || t('common.errors.generic');
   };
@@ -791,11 +794,16 @@ export function GuestsPageContent({
           ? apiPaths.guests
           : `${apiPaths.guests}/${selectedGuest?.id}`;
       const method = formMode === 'add' ? 'POST' : 'PATCH';
+      // Only send the RSVPs changed here: the rest may be out of date and would overwrite newer answers.
+      const members = formData.members.map((member) => {
+        const before = formMode === 'edit' ? selectedGuest?.members.find((m) => m.id === member.id) : undefined;
+        return before && before.attending === member.attending ? { ...member, attending: undefined } : member;
+      });
 
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, members }),
       });
 
       const data = await response.json();

@@ -1746,6 +1746,7 @@
     },
     "guests": {
       "seatedRsvp": {
+        "member": "{name} (tavolo {table})",
         "warning": "Impossibile cambiare la presenza: {name} è al tavolo {table}. Rimuovi prima questa persona dal tavolo nella disposizione dei tavoli.",
         "blocked": "Non è stato modificato nulla. Prima di cambiare la presenza, rimuovi dal tavolo: {names}."
       },

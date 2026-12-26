@@ -5,6 +5,7 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/db/prisma';
 import { bulkUpdateGuestsHandler } from '@/lib/guests/api-handlers';
+import { updateFamily } from '@/lib/guests/crud';
 
 let plannerId: string;
 let weddingId: string;
@@ -66,4 +67,12 @@ it('allows an edit that leaves the seated guest’s RSVP as it is', async () => 
 
   expect(res.status).toBe(200);
   expect(await attendance()).toEqual([true, true]);
+});
+
+it('checks single-family edits against the locked rows', async () => {
+  const [john] = await prisma.familyMember.findMany({ where: { family_id: familyId, name: 'John' } });
+
+  await expect(
+    updateFamily(familyId, weddingId, { members: [{ id: john.id, attending: false }] }, 'admin-1'),
+  ).rejects.toMatchObject({ members: [{ name: 'John', tableNumber: 5 }] });
 });

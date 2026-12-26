@@ -121,6 +121,7 @@ export function FamilyMemberForm({ members, onChange, weddingConfig }: FamilyMem
       setBlockedMemberId(member.id ?? null);
       return;
     }
+    setBlockedMemberId(null);
     updateMember(index, 'attending', attending);
   };
 

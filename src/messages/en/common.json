@@ -2072,6 +2072,7 @@
     },
     "guests": {
       "seatedRsvp": {
+        "member": "{name} (table {table})",
         "warning": "Attendance cannot be changed: {name} is seated at table {table}. Remove them from the table in the seating plan first.",
         "blocked": "Nothing was changed. Before changing attendance, remove these guests from their table: {names}."
       },

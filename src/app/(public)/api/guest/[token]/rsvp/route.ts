@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateMagicLink } from '@/lib/auth/magic-link';
 import { trackRSVPSubmitted } from '@/lib/tracking/events';
 import { prisma } from '@/lib/db/prisma';
+import { invalidateStatsForWedding } from '@/lib/guests/api-handlers';
 import { sendConfirmation } from '@/lib/notifications/confirmation';
 import { upsertSongSuggestion } from '@/lib/spotify/suggestions';
 import type { SubmitRSVPRequest, SubmitRSVPResponse } from '@/types/api';
@@ -83,6 +84,8 @@ export async function POST(
         },
         data: {
           attending: memberUpdate.attending,
+          // Declining frees the seat. Guests cannot do that themselves, and must still be able to say no.
+          ...(memberUpdate.attending === false ? { table_id: null, seat_index: null, seat_angle: null } : {}),
           dietary_restrictions: memberUpdate.attending
             ? memberUpdate.dietary_restrictions || null
             : null,
@@ -121,6 +124,8 @@ export async function POST(
     });
 
     await Promise.all(updatePromises);
+    // Admins must see the new answers at once, or their next save could send the old ones back.
+    await invalidateStatsForWedding(wedding.id);
 
     // Upsert per-guest song suggestions (only for members attending, when submitted)
     await Promise.all(

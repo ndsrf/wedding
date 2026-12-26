@@ -16,14 +16,15 @@ export function isSeatedRsvpChange(
   return Boolean(member.table_id) && next !== undefined && next !== (member.attending ?? null);
 }
 
-/** "Ana (5), Luis (7)": names with their table number, readable in any language. */
-export function describeSeated(members: SeatedMember[]): string {
-  return members.map((m) => (m.tableNumber === null ? m.name : `${m.name} (${m.tableNumber})`)).join(', ');
+/** Each channel says in its own language that the number is a table. */
+export function describeSeated(members: SeatedMember[], format: (member: SeatedMember) => string): string {
+  return members.map(format).join(', ');
 }
 
 export class SeatedRsvpError extends Error {
   constructor(readonly members: SeatedMember[]) {
-    super(`Remove from their table before changing the RSVP: ${describeSeated(members)}`);
+    const names = describeSeated(members, (m) => `${m.name} (table ${m.tableNumber ?? '?'})`);
+    super(`Remove from their table before changing the RSVP: ${names}`);
     this.name = 'SeatedRsvpError';
   }
 }

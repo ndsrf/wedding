@@ -1746,6 +1746,7 @@
     },
     "guests": {
       "seatedRsvp": {
+        "member": "{name} (Tisch {table})",
         "warning": "Die Zusage kann nicht geändert werden: {name} sitzt an Tisch {table}. Bitte zuerst im Sitzplan vom Tisch entfernen.",
         "blocked": "Es wurde nichts geändert. Bitte vor der Änderung der Zusage folgende Gäste von ihrem Tisch entfernen: {names}."
       },

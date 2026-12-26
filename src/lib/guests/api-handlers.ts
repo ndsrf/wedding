@@ -22,6 +22,7 @@ import type { APIResponse, ListGuestsResponse, UpdateGuestResponse } from '@/typ
 import { API_ERROR_CODES } from '@/types/api';
 import type { Prisma } from '@prisma/client';
 import { isSeatedRsvpChange, SeatedRsvpError } from '@/lib/guests/seated-rsvp';
+import { lockFamilyMembers } from '@/lib/guests/seated-lock';
 import { createFamily, getFamilyWithMembers, updateFamily, deleteFamily } from '@/lib/guests/crud';
 import { createFamilySchema, updateFamilySchema, updateGuestNamesSchema } from '@/lib/guests/validation';
 import { logAuditEvents } from '@/lib/guests/audit';
@@ -641,29 +642,28 @@ export async function bulkUpdateGuestsHandler(
       }
     }
 
-    // Refuse the whole edit, so it is never applied to only part of the selection.
     const changesRsvp =
       updates.rsvp_status !== undefined ||
       updates.set_all_attending !== undefined ||
       updates.set_all_not_attending !== undefined;
-    if (changesRsvp) {
-      // Mirrors the writes below.
-      const nextAttending = (current: boolean | null): boolean | null => {
-        if (updates.rsvp_status === 'pending') return null;
-        if (updates.rsvp_status === 'submitted') return current ?? true;
-        return updates.set_all_attending ? true : updates.set_all_not_attending ? false : null;
-      };
-      const seated = await prisma.familyMember.findMany({
-        where: { family_id: { in: family_ids }, table_id: { not: null } },
-        select: { name: true, attending: true, table_id: true, table: { select: { number: true } } },
-      });
-      const blocked = seated.filter((m) => isSeatedRsvpChange(m, nextAttending(m.attending)));
-      if (blocked.length > 0) {
-        throw new SeatedRsvpError(blocked.map((m) => ({ name: m.name, tableNumber: m.table?.number ?? null })));
-      }
-    }
+    // Mirrors the writes below.
+    const nextAttending = (current: boolean | null): boolean | null => {
+      if (updates.rsvp_status === 'pending') return null;
+      if (updates.rsvp_status === 'submitted') return current ?? true;
+      return updates.set_all_attending ? true : updates.set_all_not_attending ? false : null;
+    };
 
     const result = await prisma.$transaction(async (tx) => {
+      // Refuse the whole edit, so it is never applied to only part of the selection.
+      if (changesRsvp) {
+        const blocked = (await lockFamilyMembers(tx, family_ids)).filter((m) =>
+          isSeatedRsvpChange(m, nextAttending(m.attending)),
+        );
+        if (blocked.length > 0) {
+          throw new SeatedRsvpError(blocked.map((m) => ({ name: m.name, tableNumber: m.table_number })));
+        }
+      }
+
       let updatedFamilies = 0;
       let updatedMembers = 0;
 

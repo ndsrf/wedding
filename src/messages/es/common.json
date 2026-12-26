@@ -2069,6 +2069,7 @@
     },
     "guests": {
       "seatedRsvp": {
+        "member": "{name} (mesa {table})",
         "warning": "No se puede cambiar la asistencia: {name} está sentado en la mesa {table}. Quítalo primero de la mesa en la distribución de mesas.",
         "blocked": "No se ha cambiado nada. Antes de cambiar la asistencia hay que quitar de su mesa a: {names}."
       },
