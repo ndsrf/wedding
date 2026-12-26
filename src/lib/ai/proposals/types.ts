@@ -62,6 +62,7 @@ export interface ExecutionScope {
 /** Stored with a STALE proposal and translated by localizeDecision(). */
 export type StaleReason =
   | 'rsvp_changed'
+  | 'rsvp_seated'
   | 'seating_changed'
   | 'table_changed'
   | 'table_full'

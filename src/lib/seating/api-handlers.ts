@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { CACHE_KEYS, invalidateCachePattern } from '@/lib/cache/redis';
 import type { GetSeatingPlanResponse, TableWithGuests, APIResponse } from '@/types/api';
 import { API_ERROR_CODES } from '@/types/api';
 import type { FamilyMember, LayoutElement } from '@/types/models';
@@ -269,6 +270,8 @@ export async function updateSeatingAssignmentsHandler(
       });
     }
 
+    // The guest list shows who is seated, and blocks RSVP changes for them.
+    await invalidateCachePattern(CACHE_KEYS.guestListPattern(weddingId));
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
@@ -396,6 +399,8 @@ export async function upsertTablesHandler(
       return upsertedTables;
     });
 
+    // The guest list shows who is seated, and blocks RSVP changes for them.
+    await invalidateCachePattern(CACHE_KEYS.guestListPattern(weddingId));
     const response: APIResponse = { success: true, data: result };
     return NextResponse.json(response, { status: 200 });
   } catch (error: unknown) {
@@ -574,6 +579,8 @@ export async function randomAssignHandler(weddingId: string): Promise<NextRespon
       ...(clearUnassigned ? [clearUnassigned] : []),
     ]);
 
+    // The guest list shows who is seated, and blocks RSVP changes for them.
+    await invalidateCachePattern(CACHE_KEYS.guestListPattern(weddingId));
     return NextResponse.json(
       {
         success: true,
@@ -586,6 +593,8 @@ export async function randomAssignHandler(weddingId: string): Promise<NextRespon
     );
   } catch (error: unknown) {
     console.error('Error in random assignment:', error);
+    // Some tables may already have been written.
+    await invalidateCachePattern(CACHE_KEYS.guestListPattern(weddingId));
     return NextResponse.json(
       {
         success: false,
@@ -640,6 +649,8 @@ export async function splitFamilyHandler(
       )
     );
 
+    // The guest list shows who is seated, and blocks RSVP changes for them.
+    await invalidateCachePattern(CACHE_KEYS.guestListPattern(weddingId));
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {

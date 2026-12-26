@@ -79,7 +79,7 @@ describe('guest handlers ordering', () => {
     expect(second.items.map((f: { name: string }) => f.name)).toEqual(['Moreno', 'Zapata']);
     expect(second.pagination).toEqual({ page: 2, limit: 2, total: 4, totalPages: 2 });
     expect(prisma.family.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({ include: expect.objectContaining({ members: { orderBy: MEMBER_ORDER } }) }),
+      expect.objectContaining({ include: expect.objectContaining({ members: expect.objectContaining({ orderBy: MEMBER_ORDER }) }) }),
     );
   });
 

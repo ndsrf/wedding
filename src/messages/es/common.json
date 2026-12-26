@@ -2068,6 +2068,11 @@
       "noAccess": "No tienes acceso a ninguna boda activa. Por favor contacta a tu wedding planner."
     },
     "guests": {
+      "seatedRsvp": {
+        "member": "{name} (mesa {table})",
+        "warning": "No se puede cambiar la asistencia: {name} está sentado en la mesa {table}. Quítalo primero de la mesa en la distribución de mesas.",
+        "blocked": "No se ha cambiado nada. Antes de cambiar la asistencia hay que quitar de su mesa a: {names}."
+      },
       "title": "Gestión de Invitados",
       "list": "Lista de Invitados",
       "add": "Añadir Invitado",
@@ -3895,6 +3900,7 @@
       "locked": "Demasiados códigos incorrectos. Este cambio ya no se puede decidir con un código."
     },
     "stale": {
+      "rsvp_seated": "No se ha cambiado nada: algún invitado se ha sentado en una mesa. Quítalo de la mesa y vuelve a pedirlo.",
       "rsvp_changed": "No se ha cambiado nada: la asistencia de esta familia cambió después de la propuesta. Vuelve a pedirlo.",
       "seating_changed": "No se ha cambiado nada: la asistencia o la mesa de esta familia cambió después de la propuesta. Vuelve a pedirlo.",
       "table_changed": "No se ha cambiado nada: la mesa cambió después de la propuesta. Vuelve a pedirlo.",

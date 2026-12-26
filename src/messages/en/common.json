@@ -2071,6 +2071,11 @@
       "noAccess": "You don't have access to any active weddings. Please contact your wedding planner."
     },
     "guests": {
+      "seatedRsvp": {
+        "member": "{name} (table {table})",
+        "warning": "Attendance cannot be changed: {name} is seated at table {table}. Remove them from the table in the seating plan first.",
+        "blocked": "Nothing was changed. Before changing attendance, remove these guests from their table: {names}."
+      },
       "title": "Guest Management",
       "list": "Guest List",
       "add": "Add Guest",
@@ -3906,6 +3911,7 @@
       "locked": "Too many wrong codes. This change can no longer be decided by code."
     },
     "stale": {
+      "rsvp_seated": "Nothing was changed: a guest has since been seated at a table. Remove them from the table and ask again.",
       "rsvp_changed": "Nothing was changed: the RSVP of this family changed after this was proposed. Please ask again.",
       "seating_changed": "Nothing was changed: the RSVP or seating of this family changed after this was proposed. Please ask again.",
       "table_changed": "Nothing was changed: the table changed after this was proposed. Please ask again.",

@@ -18,6 +18,7 @@ import { computeScheduleWithTimes } from '@/types/schedule';
 import { computeEffectiveStatus } from '@/lib/tasting/status';
 import { createProposal } from '@/lib/ai/proposals/service';
 import { matchMembers, nameContains } from '@/lib/ai/name-match';
+import { isSeatedRsvpChange } from '@/lib/guests/seated-rsvp';
 import { COUPLE_SEATS, PAYMENT_METHODS } from '@/lib/ai/proposals/executors';
 import { isScored, summarizeScores } from '@/lib/tasting/scores';
 import type { PaymentPayload, RsvpPayload, SeatingPayload } from '@/lib/ai/proposals/executors';
@@ -133,7 +134,11 @@ export async function handleUpdateFamilyRsvp(
 
   const families = await prisma.family.findMany({
     where: await familyWhere(ctx.weddingId, familyName, familyId),
-    include: { members: { select: { id: true, name: true, attending: true } } },
+    include: {
+      members: {
+        select: { id: true, name: true, attending: true, table_id: true, table: { select: { number: true } } },
+      },
+    },
   });
 
   if (families.length === 0) {
@@ -211,6 +216,20 @@ export async function handleUpdateFamilyRsvp(
         notFound.length > 0 ? ` Not found: ${notFound.join(', ')}. ${memberList}` : ''
       }`,
       notFound: notFound.length > 0 ? notFound : undefined,
+    };
+  }
+
+  const seated = family.members
+    .filter((m) => isSeatedRsvpChange(m, planned.get(m.id)))
+    .map((m) => ({ name: m.name, tableNumber: m.table?.number ?? null }));
+  if (seated.length > 0) {
+    return {
+      error:
+        `⚠️ Nothing was proposed. Seated guests must be removed from their table before their RSVP can change: ${seated
+          .map((m) => `${m.name} (table ${m.tableNumber ?? '?'})`)
+          .join(', ')}. ` +
+        'Warn the user, starting the reply with ⚠️, and ask them to remove these guests from their table in the seating plan and then ask again.',
+      seatedMembers: seated,
     };
   }
 

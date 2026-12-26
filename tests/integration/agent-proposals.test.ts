@@ -517,3 +517,16 @@ describe('recordInvoicePayment', () => {
     ).rejects.toThrow('not found');
   });
 });
+
+describe('RSVP of seated guests', () => {
+  it('does not apply a proposal for a guest seated after it was made', async () => {
+    const { id, family } = await proposeRsvp();
+    const table = await createTable(8);
+    await prisma.familyMember.update({ where: { id: family.members[0].id }, data: { table_id: table.id } });
+
+    const result = await confirmProposal(a.admin, id);
+
+    expect(result).toMatchObject({ status: 'stale', reason: 'rsvp_seated' });
+    expect(await attendance(family.id)).toEqual([null, null]);
+  });
+});

@@ -517,3 +517,44 @@ describe('Guest CRUD - getFamilyWithMembers', () => {
     expect(result2).toBeNull();
   });
 });
+
+describe('Guest CRUD - updateFamily with seated members', () => {
+  const memberId = '550e8400-e29b-41d4-a716-446655440030';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (prisma.family.findFirst as jest.Mock).mockResolvedValue({
+      id: 'family-1',
+      wedding: { wedding_country: 'ES' },
+      members: [{ id: memberId }],
+    });
+  });
+
+  const seatedTx = () => ({
+    $queryRaw: jest.fn().mockResolvedValue([{ id: memberId, name: 'John', attending: true, table_id: 't5', table_number: 5 }]),
+    family: { update: jest.fn().mockRejectedValue(new Error('reached the write')) },
+  });
+
+  it('rejects members that belong to another family', async () => {
+    await expect(
+      updateFamily('family-1', 'wedding-1', { members: [{ id: '550e8400-e29b-41d4-a716-446655440099', attending: false }] }, 'admin-1'),
+    ).rejects.toThrow('Family member not found');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects an RSVP change and writes nothing', async () => {
+    const tx = seatedTx();
+    (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(tx));
+    await expect(
+      updateFamily('family-1', 'wedding-1', { members: [{ id: memberId, attending: false }] }, 'admin-1'),
+    ).rejects.toMatchObject({ name: 'SeatedRsvpError', members: [{ name: 'John', tableNumber: 5 }] });
+    expect(tx.family.update).not.toHaveBeenCalled();
+  });
+
+  it('allows other edits that send the same RSVP back', async () => {
+    (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(seatedTx()));
+    await expect(
+      updateFamily('family-1', 'wedding-1', { members: [{ id: memberId, name: 'Johnny', attending: true }] }, 'admin-1'),
+    ).rejects.toThrow('reached the write');
+  });
+});

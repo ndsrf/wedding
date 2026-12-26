@@ -4,6 +4,8 @@
  * Service layer for guest family CRUD operations with validation and audit logging
  */
 
+import { isSeatedRsvpChange, SeatedRsvpError } from '@/lib/guests/seated-rsvp';
+import { lockFamilyMembers } from '@/lib/guests/seated-lock';
 import { prisma } from '@/lib/db/prisma';
 import { logAuditEvent } from './audit';
 import { MEMBER_ORDER, memberCreatedAt } from './ordering';
@@ -242,7 +244,7 @@ export async function updateFamily(
       wedding_id,
     },
     include: {
-      members: true,
+      members: { select: { id: true } },
       wedding: {
         select: { wedding_country: true },
       },
@@ -251,6 +253,12 @@ export async function updateFamily(
 
   if (!existingFamily) {
     throw new Error('Family not found');
+  }
+
+  // Member ids come from the client: they must not reach another family's guests.
+  const ownIds = new Set((existingFamily.members ?? []).map((m) => m.id));
+  if (validatedInput.members?.some((m) => m.id && !ownIds.has(m.id))) {
+    throw new Error('Family member not found');
   }
 
   // Process phone numbers with country prefix if they are being updated
@@ -265,6 +273,17 @@ export async function updateFamily(
 
   // Update family and members in a transaction
   const family = await prisma.$transaction(async (tx) => {
+    if (validatedInput.members?.some((m) => m.id && !m._delete && m.attending !== undefined)) {
+      const current = new Map((await lockFamilyMembers(tx, [family_id])).map((m) => [m.id, m]));
+      const seated = validatedInput.members.flatMap((input) => {
+        const member = input._delete || !input.id ? undefined : current.get(input.id);
+        return member && isSeatedRsvpChange(member, input.attending)
+          ? [{ name: member.name, tableNumber: member.table_number }]
+          : [];
+      });
+      if (seated.length > 0) throw new SeatedRsvpError(seated);
+    }
+
     // Update family fields
     const familyUpdateData: Prisma.FamilyUpdateInput = {};
     if (validatedInput.name !== undefined) familyUpdateData.name = validatedInput.name;
