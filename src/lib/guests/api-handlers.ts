@@ -21,6 +21,7 @@ import type { FamilyWithMembers } from '@/types/models';
 import type { APIResponse, ListGuestsResponse, UpdateGuestResponse } from '@/types/api';
 import { API_ERROR_CODES } from '@/types/api';
 import type { Prisma } from '@prisma/client';
+import { isSeatedRsvpChange, SeatedRsvpError } from '@/lib/guests/seated-rsvp';
 import { createFamily, getFamilyWithMembers, updateFamily, deleteFamily } from '@/lib/guests/crud';
 import { createFamilySchema, updateFamilySchema, updateGuestNamesSchema } from '@/lib/guests/validation';
 import { logAuditEvents } from '@/lib/guests/audit';
@@ -95,6 +96,14 @@ export function handleGuestApiError(
       error: { code: API_ERROR_CODES.NOT_FOUND, message: 'Resource not found' },
     };
     return NextResponse.json(body, { status: 404 });
+  }
+
+  if (error instanceof SeatedRsvpError) {
+    const body: APIResponse = {
+      success: false,
+      error: { code: API_ERROR_CODES.GUEST_SEATED, message: error.message, details: { members: error.members } },
+    };
+    return NextResponse.json(body, { status: 409 });
   }
 
   console.error(`Error in ${context.operation}:`, error);
@@ -355,7 +364,7 @@ export async function listGuestsHandler(
       prisma.family.findMany({
         where: { id: { in: pageIds } },
         include: {
-          members: { orderBy: MEMBER_ORDER },
+          members: { orderBy: MEMBER_ORDER, include: { table: { select: { number: true } } } },
           gifts: { select: { status: true, amount: true } },
           tracking_events: {
             where: { event_type: 'INVITATION_SENT' },
@@ -629,6 +638,28 @@ export async function bulkUpdateGuestsHandler(
           error: { code: API_ERROR_CODES.NOT_FOUND, message: `Label ${labelId} not found` },
         };
         return NextResponse.json(res, { status: 404 });
+      }
+    }
+
+    // Refuse the whole edit, so it is never applied to only part of the selection.
+    const changesRsvp =
+      updates.rsvp_status !== undefined ||
+      updates.set_all_attending !== undefined ||
+      updates.set_all_not_attending !== undefined;
+    if (changesRsvp) {
+      // Mirrors the writes below.
+      const nextAttending = (current: boolean | null): boolean | null => {
+        if (updates.rsvp_status === 'pending') return null;
+        if (updates.rsvp_status === 'submitted') return current ?? true;
+        return updates.set_all_attending ? true : updates.set_all_not_attending ? false : null;
+      };
+      const seated = await prisma.familyMember.findMany({
+        where: { family_id: { in: family_ids }, table_id: { not: null } },
+        select: { name: true, attending: true, table_id: true, table: { select: { number: true } } },
+      });
+      const blocked = seated.filter((m) => isSeatedRsvpChange(m, nextAttending(m.attending)));
+      if (blocked.length > 0) {
+        throw new SeatedRsvpError(blocked.map((m) => ({ name: m.name, tableNumber: m.table?.number ?? null })));
       }
     }
 

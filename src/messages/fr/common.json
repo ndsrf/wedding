@@ -1745,6 +1745,10 @@
       "noAccess": "Vous n'avez accès à aucun mariage actif. Veuillez contacter votre organisateur de mariage."
     },
     "guests": {
+      "seatedRsvp": {
+        "warning": "Impossible de modifier la présence : {name} est à la table {table}. Retirez d'abord cette personne de la table dans le plan de table.",
+        "blocked": "Rien n'a été modifié. Avant de modifier la présence, retirez de leur table : {names}."
+      },
       "title": "Gestion des Invités",
       "list": "Liste des Invités",
       "add": "Ajouter Invité",
@@ -3836,6 +3840,7 @@
       "locked": "Trop de codes incorrects. Cette modification ne peut plus être validée par code."
     },
     "stale": {
+      "rsvp_seated": "Rien n'a été modifié : un invité a été placé à une table entre-temps. Retirez-le de la table et redemandez.",
       "rsvp_changed": "Rien n'a été modifié : la réponse de cette famille a changé après la proposition. Veuillez redemander.",
       "seating_changed": "Rien n'a été modifié : la réponse ou le placement de cette famille a changé après la proposition. Veuillez redemander.",
       "table_changed": "Rien n'a été modifié : la table a changé après la proposition. Veuillez redemander.",

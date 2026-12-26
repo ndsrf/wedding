@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 import { invalidateStatsForWedding } from '@/lib/guests/api-handlers';
+import { isSeatedRsvpChange } from '@/lib/guests/seated-rsvp';
 import { toTrackingEvent } from '@/lib/guests/audit';
 import { recordInvoicePayment } from '@/lib/invoices/service';
 import type { Prisma } from '@prisma/client';
@@ -78,7 +79,10 @@ const updateFamilyRsvp: ProposalExecutor<RsvpPayload> = {
       const row = current.get(m.id);
       return row !== undefined && row.name === m.name && row.attending === m.expectedAttending;
     });
-    return unchanged ? { ok: true } : { ok: false, reason: 'rsvp_changed' };
+    if (!unchanged) return { ok: false, reason: 'rsvp_changed' };
+    // Seated after the proposal was made.
+    const seated = payload.members.some((m) => isSeatedRsvpChange(current.get(m.id)!, m.attending));
+    return seated ? { ok: false, reason: 'rsvp_seated' } : { ok: true };
   },
 
   async execute(tx, payload, scope) {

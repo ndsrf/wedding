@@ -98,6 +98,15 @@ describe('handleUpdateFamilyRsvp', () => {
     );
   });
 
+  it('proposes nothing when a member whose RSVP would change is seated at a table', async () => {
+    mockFamilyFindMany.mockResolvedValue([
+      { ...family, members: [{ id: 'm2', name: 'Elena', attending: true, table_id: 't5', table: { number: 5 } }] },
+    ]);
+    const result = await handleUpdateFamilyRsvp(ADMIN, { familyName: 'smith', attending: false });
+    expect(result).toMatchObject({ seatedMembers: [{ name: 'Elena', tableNumber: 5 }] });
+    expectNoProposal();
+  });
+
   it('proposes only the members that change, with the values they have now', async () => {
     mockFamilyFindMany.mockResolvedValue([family]);
     const result = await handleUpdateFamilyRsvp(ADMIN, { familyName: 'smith', attending: true });

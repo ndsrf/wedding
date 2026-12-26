@@ -9,6 +9,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import type { MemberType } from '@/types/models';
+import { isSeatedRsvpChange } from '@/lib/guests/seated-rsvp';
 import {
   resolveLabel,
   resolveOptions,
@@ -26,6 +27,9 @@ export interface FamilyMemberFormData {
   dietary_restrictions?: string | null;
   accessibility_needs?: string | null;
   _delete?: boolean;
+  /** Read-only: a seated member's attendance cannot be changed. */
+  table_id?: string | null;
+  table_number?: number | null;
   guest_yn_question_1_answer?: boolean | null;
   guest_yn_question_2_answer?: boolean | null;
   guest_yn_question_3_answer?: boolean | null;
@@ -109,6 +113,17 @@ export function FamilyMemberForm({ members, onChange, weddingConfig }: FamilyMem
     onChange(updated);
   };
 
+  const [blockedMemberId, setBlockedMemberId] = useState<string | null>(null);
+
+  const changeAttendance = (index: number, attending: boolean | null) => {
+    const member = members[index];
+    if (isSeatedRsvpChange(member, attending)) {
+      setBlockedMemberId(member.id ?? null);
+      return;
+    }
+    updateMember(index, 'attending', attending);
+  };
+
   const removeMember = (index: number) => {
     const member = members[index];
     if (member.id) {
@@ -152,7 +167,7 @@ export function FamilyMemberForm({ members, onChange, weddingConfig }: FamilyMem
               <div className="flex gap-1">
                 <button
                   type="button"
-                  onClick={() => updateMember(index, 'attending', null)}
+                  onClick={() => changeAttendance(index, null)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-l-md border transition-colors ${
                     member.attending === null || member.attending === undefined
                       ? 'bg-gray-600 text-white border-gray-600'
@@ -163,7 +178,7 @@ export function FamilyMemberForm({ members, onChange, weddingConfig }: FamilyMem
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateMember(index, 'attending', true)}
+                  onClick={() => changeAttendance(index, true)}
                   className={`px-3 py-1.5 text-xs font-medium border-t border-b transition-colors ${
                     member.attending === true
                       ? 'bg-green-600 text-white border-green-600'
@@ -174,7 +189,7 @@ export function FamilyMemberForm({ members, onChange, weddingConfig }: FamilyMem
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateMember(index, 'attending', false)}
+                  onClick={() => changeAttendance(index, false)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-r-md border transition-colors ${
                     member.attending === false
                       ? 'bg-red-600 text-white border-red-600'
@@ -185,6 +200,15 @@ export function FamilyMemberForm({ members, onChange, weddingConfig }: FamilyMem
                 </button>
               </div>
             </div>
+
+            {member.id && member.id === blockedMemberId && (
+              <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+                <span aria-hidden="true">⚠️</span>
+                <p>
+                  {t('admin.guests.seatedRsvp.warning', { name: member.name, table: member.table_number ?? '?' })}
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               {/* Name */}

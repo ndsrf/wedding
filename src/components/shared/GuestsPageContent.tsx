@@ -25,6 +25,7 @@ import { NamesGridModal } from '@/components/admin/NamesGridModal';
 import { useChangeApproved } from '@/hooks/useChangeApproved';
 import type { FamilyWithMembers, GiftStatus, Language, Channel, GuestLabel } from '@/types/models';
 import type { FamilyMemberFormData } from '@/components/admin/FamilyMemberForm';
+import { describeSeated, type SeatedMember } from '@/lib/guests/seated-rsvp';
 import { CheckmarkIcon, XMarkIcon } from '@/components/shared/NavIcons';
 
 // ============================================================================
@@ -712,6 +713,13 @@ export function GuestsPageContent({
   const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
   const [isBulkEditModalOpen, setIsBulkEditModalOpen] = useState(false);
 
+  const apiErrorMessage = (error?: { code?: string; message?: string; details?: { members?: SeatedMember[] } }) => {
+    if (error?.code === 'GUEST_SEATED' && error.details?.members) {
+      return t('admin.guests.seatedRsvp.blocked', { names: describeSeated(error.details.members) });
+    }
+    return error?.message || t('common.errors.generic');
+  };
+
   const handleBulkEdit = async (updates: BulkEditUpdates) => {
     if (selectedGuestIds.length === 0) return;
 
@@ -728,7 +736,7 @@ export function GuestsPageContent({
         setIsBulkEditModalOpen(false);
         fetchGuests();
       } else {
-        throw new Error(data.error?.message || t('common.errors.generic'));
+        throw new Error(apiErrorMessage(data.error));
       }
     } catch (error) {
       console.error('Error bulk updating guests:', error);
@@ -801,7 +809,7 @@ export function GuestsPageContent({
         setSelectedGuest(null);
         fetchGuests();
       } else {
-        throw new Error(data.error?.message || t('common.errors.generic'));
+        throw new Error(apiErrorMessage(data.error));
       }
     } catch (error) {
       throw error;
@@ -1267,6 +1275,8 @@ export function GuestsPageContent({
                   type: m.type,
                   age: m.age,
                   attending: m.attending,
+                  table_id: m.table_id,
+                  table_number: m.table?.number ?? null,
                   dietary_restrictions: m.dietary_restrictions,
                   accessibility_needs: m.accessibility_needs,
                   guest_yn_question_1_answer: m.guest_yn_question_1_answer,

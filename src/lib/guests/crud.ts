@@ -4,6 +4,7 @@
  * Service layer for guest family CRUD operations with validation and audit logging
  */
 
+import { isSeatedRsvpChange, SeatedRsvpError } from '@/lib/guests/seated-rsvp';
 import { prisma } from '@/lib/db/prisma';
 import { logAuditEvent } from './audit';
 import { MEMBER_ORDER, memberCreatedAt } from './ordering';
@@ -242,7 +243,7 @@ export async function updateFamily(
       wedding_id,
     },
     include: {
-      members: true,
+      members: { include: { table: { select: { number: true } } } },
       wedding: {
         select: { wedding_country: true },
       },
@@ -252,6 +253,14 @@ export async function updateFamily(
   if (!existingFamily) {
     throw new Error('Family not found');
   }
+
+  const seated = (validatedInput.members ?? []).flatMap((input) => {
+    const current = input._delete ? undefined : existingFamily.members.find((m) => m.id === input.id);
+    return current && isSeatedRsvpChange(current, input.attending)
+      ? [{ name: current.name, tableNumber: current.table?.number ?? null }]
+      : [];
+  });
+  if (seated.length > 0) throw new SeatedRsvpError(seated);
 
   // Process phone numbers with country prefix if they are being updated
   const processedPhone =

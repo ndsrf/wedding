@@ -182,6 +182,8 @@ export const TOOLS: readonly RegisteredTool[] = [
       'Proposes a change to RSVP attendance (attending / not attending) for a family or for specific named members ' +
       'within a family in the current wedding\'s guest list. Only call it when the user is explicitly reporting or ' +
       'changing an RSVP, never speculatively. ' + APPROVAL_DESC +
+      'The RSVP of a guest who is seated at a table cannot be changed: the tool returns an error naming them and ' +
+      'their table, and the user has to remove them from the table first. ' +
       'Choosing the right parameters matters: ' +
       '(1) If specific member names are mentioned (e.g. "John is coming but Elena is not"), you MUST use ' +
       'memberUpdates — never set the top-level attending flag for individual-level requests, or the change will ' +

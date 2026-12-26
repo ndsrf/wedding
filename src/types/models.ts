@@ -316,6 +316,8 @@ export interface FamilyMember {
   accessibility_needs: string | null;
   added_by_guest: boolean;
   table_id: string | null;
+  /** Only loaded by the guest list. */
+  table?: { number: number } | null;
   seat_index?: number | null;
   seat_angle?: number | null;
   seating_group: string | null;

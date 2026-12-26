@@ -1745,6 +1745,10 @@
       "noAccess": "Non hai accesso a nessun matrimonio attivo. Si prega di contattare il tuo organizzatore di matrimoni."
     },
     "guests": {
+      "seatedRsvp": {
+        "warning": "Impossibile cambiare la presenza: {name} è al tavolo {table}. Rimuovi prima questa persona dal tavolo nella disposizione dei tavoli.",
+        "blocked": "Non è stato modificato nulla. Prima di cambiare la presenza, rimuovi dal tavolo: {names}."
+      },
       "title": "Gestione Ospiti",
       "list": "Lista Ospiti",
       "add": "Aggiungi Ospite",
@@ -3836,6 +3840,7 @@
       "locked": "Troppi codici errati. Questa modifica non può più essere decisa con un codice."
     },
     "stale": {
+      "rsvp_seated": "Non è stato modificato nulla: un invitato è stato assegnato a un tavolo. Rimuovilo dal tavolo e richiedilo di nuovo.",
       "rsvp_changed": "Non è stato modificato nulla: la presenza di questa famiglia è cambiata dopo la proposta. Richiedilo di nuovo.",
       "seating_changed": "Non è stato modificato nulla: la presenza o il posto di questa famiglia è cambiato dopo la proposta. Richiedilo di nuovo.",
       "table_changed": "Non è stato modificato nulla: il tavolo è cambiato dopo la proposta. Richiedilo di nuovo.",
