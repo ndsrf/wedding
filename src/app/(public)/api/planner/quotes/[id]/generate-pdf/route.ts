@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { requireRole } from '@/lib/auth/middleware';
-import { renderToBuffer } from '@react-pdf/renderer';
-import { QuotePDF } from '@/lib/pdf/quote-pdf';
+import { QUOTE_PDF_INCLUDE, renderQuotePdf } from '@/lib/pdf/planner-documents';
 import { put, del } from '@vercel/blob';
-import { resolveLogoDataUri } from '@/lib/pdf/resolve-logo';
-import { getTranslations, getLanguageFromRequest } from '@/lib/i18n/server';
-import React from 'react';
+import { getLanguageFromRequest } from '@/lib/i18n/server';
 
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -16,7 +13,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
 
     const quote = await prisma.quote.findFirst({
       where: { id, planner_id: user.planner_id },
-      include: { line_items: true, customer: true },
+      include: QUOTE_PDF_INCLUDE,
     });
     if (!quote) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
@@ -25,64 +22,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ data: { pdf_url: quote.pdf_url, quote } });
     }
 
-    const planner = await prisma.weddingPlanner.findUnique({
-      where: { id: user.planner_id },
-      select: {
-        name: true,
-        email: true,
-        company_email: true,
-        legal_name: true,
-        vat_number: true,
-        address: true,
-        phone: true,
-        website: true,
-        logo_url: true,
-      },
-    });
-
-    const locale = await getLanguageFromRequest();
-    const { t } = await getTranslations(locale);
-    const labels = {
-      docTitle: t('planner.quotesFinances.quotePdf.docTitle'),
-      quoteReference: t('planner.quotesFinances.quotePdf.quoteReference'),
-      issueDate: t('planner.quotesFinances.quotePdf.issueDate'),
-      validUntil: t('planner.quotesFinances.quotePdf.validUntil'),
-      quoteFor: t('planner.quotesFinances.quotePdf.quoteFor'),
-      from: t('planner.quotesFinances.quotePdf.from'),
-      services: t('planner.quotesFinances.quotePdf.services'),
-      description: t('planner.quotesFinances.quotePdf.description'),
-      qty: t('planner.quotesFinances.quotePdf.qty'),
-      unitPrice: t('planner.quotesFinances.quotePdf.unitPrice'),
-      total: t('planner.quotesFinances.quotePdf.total'),
-      subtotal: t('planner.quotesFinances.quotePdf.subtotal'),
-      discount: t('planner.quotesFinances.quotePdf.discount'),
-      tax: t('planner.quotesFinances.quotePdf.tax'),
-      notes: t('planner.quotesFinances.quotePdf.notes'),
-      footer: t('planner.quotesFinances.quotePdf.footer'),
-      event: t('planner.quotesFinances.quotePdf.event'),
-      vat: t('planner.quotesFinances.quotePdf.vat'),
-      version: t('planner.quotesFinances.quotePdf.version'),
-    };
-
-    const logoDataUri = await resolveLogoDataUri(planner?.logo_url);
-
-    const buffer = await renderToBuffer(
-      React.createElement(QuotePDF, {
-        quote,
-        company: {
-          name: planner?.name ?? 'Wedding Planner',
-          email: planner?.company_email || planner?.email,
-          logoUrl: logoDataUri,
-          legalName: planner?.legal_name ?? undefined,
-          vatNumber: planner?.vat_number ?? undefined,
-          address: planner?.address ?? undefined,
-          phone: planner?.phone ?? undefined,
-          website: planner?.website ?? undefined,
-        },
-        labels,
-        locale,
-      }) as never
-    );
+    const buffer = await renderQuotePdf(quote, await getLanguageFromRequest());
 
     // Delete the old blob first so we always upload to a fresh URL.
     // Vercel Blob serves URLs with Cache-Control: immutable — reusing the same

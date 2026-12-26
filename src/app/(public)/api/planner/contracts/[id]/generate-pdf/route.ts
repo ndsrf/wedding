@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { requireRole } from '@/lib/auth/middleware';
-import { renderToBuffer } from '@react-pdf/renderer';
-import { ContractPDF } from '@/lib/pdf/contract-pdf';
+import { CONTRACT_PDF_INCLUDE, renderContractPdf } from '@/lib/pdf/planner-documents';
 import { put, del } from '@vercel/blob';
-import { resolveLogoDataUri } from '@/lib/pdf/resolve-logo';
-import { getTranslations, getLanguageFromRequest } from '@/lib/i18n/server';
-import { isValidLanguage } from '@/lib/i18n/config';
-import React from 'react';
+import { getLanguageFromRequest } from '@/lib/i18n/server';
 
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -17,7 +13,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
 
     const contract = await prisma.contract.findFirst({
       where: { id, planner_id: user.planner_id },
-      include: { template: { select: { language: true } } },
+      include: CONTRACT_PDF_INCLUDE,
     });
     if (!contract) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
@@ -26,63 +22,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ data: { pdf_url: contract.pdf_url } });
     }
 
-    const planner = await prisma.weddingPlanner.findUnique({
-      where: { id: user.planner_id },
-      select: {
-        name: true,
-        email: true,
-        legal_name: true,
-        vat_number: true,
-        address: true,
-        phone: true,
-        website: true,
-        logo_url: true,
-        signature_url: true,
-      },
-    });
-
-    // Use the template's language; fall back to request language
-    const templateLangRaw = contract.template?.language?.toLowerCase();
-    const locale = (templateLangRaw && isValidLanguage(templateLangRaw))
-      ? templateLangRaw
-      : await getLanguageFromRequest();
-    const { t } = await getTranslations(locale);
-    const labels = {
-      dateLabel: t('planner.quotesFinances.contractPdf.dateLabel'),
-      footer: t('planner.quotesFinances.contractPdf.footer'),
-      sigPageTitle: t('planner.quotesFinances.contractPdf.sigPageTitle'),
-      sigPageSubtitle: t('planner.quotesFinances.contractPdf.sigPageSubtitle'),
-      weddingPlanner: t('planner.quotesFinances.contractPdf.weddingPlanner'),
-      clientSigner: t('planner.quotesFinances.contractPdf.clientSigner'),
-      signatureDate: t('planner.quotesFinances.contractPdf.signatureDate'),
-    };
-
-    const [logoDataUri, signatureDataUri] = await Promise.all([
-      resolveLogoDataUri(planner?.logo_url),
-      resolveLogoDataUri(planner?.signature_url),
-    ]);
-
-    const buffer = await renderToBuffer(
-      React.createElement(ContractPDF, {
-        title: contract.title,
-        content: contract.content as { type: string; content?: never[] },
-        company: {
-          name: planner?.name ?? 'Wedding Planner',
-          email: planner?.email,
-          logoUrl: logoDataUri,
-          legalName: planner?.legal_name ?? undefined,
-          vatNumber: planner?.vat_number ?? undefined,
-          address: planner?.address ?? undefined,
-          phone: planner?.phone ?? undefined,
-          website: planner?.website ?? undefined,
-          signatureUrl: signatureDataUri,
-        },
-        signerName: contract.signer_name ?? contract.signer_email ?? undefined,
-        createdAt: contract.created_at,
-        labels,
-        locale,
-      }) as never
-    );
+    const buffer = await renderContractPdf(contract, await getLanguageFromRequest());
 
     // Delete the old blob first, then upload to a unique path.
     // Vercel Blob serves URLs with Cache-Control: immutable — reusing the same

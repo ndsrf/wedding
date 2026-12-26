@@ -168,9 +168,9 @@ export async function fetchAttendeeList(wedding_id: string): Promise<AttendeeDat
   const tableIds = families.flatMap((f) => f.members.map((m) => m.table_id).filter(Boolean));
   const tables = await prisma.table.findMany({
     where: { id: { in: tableIds as string[] } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, number: true },
   });
-  const tableMap = new Map(tables.map((t) => [t.id, t.name]));
+  const tableMap = new Map(tables.map((t) => [t.id, t.name || String(t.number)]));
   const adminMap = new Map(weddingAdmins.map((a) => [a.id, a.name || a.email]));
 
   const attendees: AttendeeData[] = [];
@@ -222,7 +222,7 @@ export async function fetchAttendeeList(wedding_id: string): Promise<AttendeeDat
 /**
  * Returns the ordered column definitions for the attendee list (static + enabled questions)
  */
-export async function fetchAttendeeColumnDefs(wedding_id: string): Promise<AttendeeColumnDef[]> {
+export async function fetchAttendeeColumnDefs(wedding_id: string, locale = 'en'): Promise<AttendeeColumnDef[]> {
   const cols: AttendeeColumnDef[] = [
     { key: 'familyName', header: 'Family Name' },
     { key: 'memberName', header: 'Guest Name' },
@@ -278,39 +278,39 @@ export async function fetchAttendeeColumnDefs(wedding_id: string): Promise<Atten
   }
 
   if (wedding.transportation_question_enabled)
-    cols.push({ key: 'transportation_answer', header: resolveLabel(wedding.transportation_question_text) || 'Transportation', isBool: true });
+    cols.push({ key: 'transportation_answer', header: resolveLabel(wedding.transportation_question_text, locale) || 'Transportation', isBool: true });
   if (wedding.extra_question_1_enabled)
-    cols.push({ key: 'extra_question_1_answer', header: resolveLabel(wedding.extra_question_1_text) || 'Question 1', isBool: true });
+    cols.push({ key: 'extra_question_1_answer', header: resolveLabel(wedding.extra_question_1_text, locale) || 'Question 1', isBool: true });
   if (wedding.extra_question_2_enabled)
-    cols.push({ key: 'extra_question_2_answer', header: resolveLabel(wedding.extra_question_2_text) || 'Question 2', isBool: true });
+    cols.push({ key: 'extra_question_2_answer', header: resolveLabel(wedding.extra_question_2_text, locale) || 'Question 2', isBool: true });
   if (wedding.extra_question_3_enabled)
-    cols.push({ key: 'extra_question_3_answer', header: resolveLabel(wedding.extra_question_3_text) || 'Question 3', isBool: true });
+    cols.push({ key: 'extra_question_3_answer', header: resolveLabel(wedding.extra_question_3_text, locale) || 'Question 3', isBool: true });
   if (wedding.extra_info_1_enabled)
-    cols.push({ key: 'extra_info_1_value', header: resolveLabel(wedding.extra_info_1_label) || 'Info 1' });
+    cols.push({ key: 'extra_info_1_value', header: resolveLabel(wedding.extra_info_1_label, locale) || 'Info 1' });
   if (wedding.extra_info_2_enabled)
-    cols.push({ key: 'extra_info_2_value', header: resolveLabel(wedding.extra_info_2_label) || 'Info 2' });
+    cols.push({ key: 'extra_info_2_value', header: resolveLabel(wedding.extra_info_2_label, locale) || 'Info 2' });
   if (wedding.extra_info_3_enabled)
-    cols.push({ key: 'extra_info_3_value', header: resolveLabel(wedding.extra_info_3_label) || 'Info 3' });
+    cols.push({ key: 'extra_info_3_value', header: resolveLabel(wedding.extra_info_3_label, locale) || 'Info 3' });
   if (wedding.family_dropdown_question_1_enabled)
-    cols.push({ key: 'family_dropdown_question_1_answer', header: resolveLabel(wedding.family_dropdown_question_1_label) || 'Family Dropdown' });
+    cols.push({ key: 'family_dropdown_question_1_answer', header: resolveLabel(wedding.family_dropdown_question_1_label, locale) || 'Family Dropdown' });
   if (wedding.guest_yn_question_1_enabled)
-    cols.push({ key: 'guest_yn_question_1_answer', header: resolveLabel(wedding.guest_yn_question_1_text) || 'Guest Q1', isBool: true });
+    cols.push({ key: 'guest_yn_question_1_answer', header: resolveLabel(wedding.guest_yn_question_1_text, locale) || 'Guest Q1', isBool: true });
   if (wedding.guest_yn_question_2_enabled)
-    cols.push({ key: 'guest_yn_question_2_answer', header: resolveLabel(wedding.guest_yn_question_2_text) || 'Guest Q2', isBool: true });
+    cols.push({ key: 'guest_yn_question_2_answer', header: resolveLabel(wedding.guest_yn_question_2_text, locale) || 'Guest Q2', isBool: true });
   if (wedding.guest_yn_question_3_enabled)
-    cols.push({ key: 'guest_yn_question_3_answer', header: resolveLabel(wedding.guest_yn_question_3_text) || 'Guest Q3', isBool: true });
+    cols.push({ key: 'guest_yn_question_3_answer', header: resolveLabel(wedding.guest_yn_question_3_text, locale) || 'Guest Q3', isBool: true });
   if (wedding.guest_dropdown_question_1_enabled)
-    cols.push({ key: 'guest_dropdown_question_1_answer', header: resolveLabel(wedding.guest_dropdown_question_1_label) || 'Guest Dropdown 1' });
+    cols.push({ key: 'guest_dropdown_question_1_answer', header: resolveLabel(wedding.guest_dropdown_question_1_label, locale) || 'Guest Dropdown 1' });
   if (wedding.guest_dropdown_question_2_enabled)
-    cols.push({ key: 'guest_dropdown_question_2_answer', header: resolveLabel(wedding.guest_dropdown_question_2_label) || 'Guest Dropdown 2' });
+    cols.push({ key: 'guest_dropdown_question_2_answer', header: resolveLabel(wedding.guest_dropdown_question_2_label, locale) || 'Guest Dropdown 2' });
   if (wedding.guest_dropdown_question_3_enabled)
-    cols.push({ key: 'guest_dropdown_question_3_answer', header: resolveLabel(wedding.guest_dropdown_question_3_label) || 'Guest Dropdown 3' });
+    cols.push({ key: 'guest_dropdown_question_3_answer', header: resolveLabel(wedding.guest_dropdown_question_3_label, locale) || 'Guest Dropdown 3' });
   if (wedding.guest_text_question_1_enabled)
-    cols.push({ key: 'guest_text_question_1_answer', header: resolveLabel(wedding.guest_text_question_1_label) || 'Guest Text 1' });
+    cols.push({ key: 'guest_text_question_1_answer', header: resolveLabel(wedding.guest_text_question_1_label, locale) || 'Guest Text 1' });
   if (wedding.guest_text_question_2_enabled)
-    cols.push({ key: 'guest_text_question_2_answer', header: resolveLabel(wedding.guest_text_question_2_label) || 'Guest Text 2' });
+    cols.push({ key: 'guest_text_question_2_answer', header: resolveLabel(wedding.guest_text_question_2_label, locale) || 'Guest Text 2' });
   if (wedding.guest_text_question_3_enabled)
-    cols.push({ key: 'guest_text_question_3_answer', header: resolveLabel(wedding.guest_text_question_3_label) || 'Guest Text 3' });
+    cols.push({ key: 'guest_text_question_3_answer', header: resolveLabel(wedding.guest_text_question_3_label, locale) || 'Guest Text 3' });
 
   return cols;
 }
@@ -433,9 +433,9 @@ export async function fetchAgeAverage(wedding_id: string): Promise<AgeAverageDat
 
   const tables = await prisma.table.findMany({
     where: { wedding_id },
-    select: { id: true, name: true },
+    select: { id: true, name: true, number: true },
   });
-  const tableMap = new Map(tables.map(t => [t.id, t.name]));
+  const tableMap = new Map(tables.map(t => [t.id, t.name || String(t.number)]));
 
   const admins = await prisma.weddingAdmin.findMany({
     where: { wedding_id },
