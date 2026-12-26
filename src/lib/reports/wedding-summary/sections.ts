@@ -13,7 +13,7 @@ import { formatDateByLanguage } from '@/lib/date-formatter';
 import type { Language } from '@/lib/i18n/config';
 import {
   CONTRACT_PDF_INCLUDE, INVOICE_PDF_INCLUDE, QUOTE_PDF_INCLUDE,
-  renderContractPdf, renderInvoicePdf, renderQuotePdf,
+  renderContractPdf, renderInvoicePdf, renderQuotePdf, type ContractForPdf,
 } from '@/lib/pdf/planner-documents';
 import { renderWeddingProvidersPdf } from '@/lib/providers/wedding-providers-pdf';
 import { fetchAgeAverage, fetchAttendeeColumnDefs, fetchAttendeeList, fetchGuestsPerAdmin } from '@/lib/reports/export';
@@ -104,6 +104,15 @@ async function responsePart(response: NextResponse, title?: string): Promise<Sum
   return { pdf: new Uint8Array(await response.arrayBuffer()), title };
 }
 
+/** Page that stands in for a document that could not be included. */
+export function noticePart(ctx: SummaryContext, title: string, text: string, href?: string): Promise<SummaryPart> {
+  return blocksPart(ctx, [
+    { type: 'heading', text: title },
+    { type: 'text', text },
+    ...(href && /^https?:/i.test(href) ? [{ type: 'text', text: href, href } as const] : []),
+  ], { title });
+}
+
 /** Uses the PDF already generated for a document, and renders it when missing or unreadable. */
 async function storedOrRendered(url: string | null, render: () => Promise<Buffer>): Promise<PDFDocument | Uint8Array> {
   if (url) {
@@ -181,11 +190,11 @@ async function buildWedding(ctx: SummaryContext): Promise<SummaryPart[]> {
 }
 
 async function buildGuests(ctx: SummaryContext): Promise<SummaryPart[]> {
-  const { wedding, t } = ctx;
+  const { wedding, t, locale } = ctx;
   const { s } = formatters(ctx);
   const [attendees, columns, perAdmin] = await Promise.all([
     fetchAttendeeList(wedding.id),
-    fetchAttendeeColumnDefs(wedding.id),
+    fetchAttendeeColumnDefs(wedding.id, locale),
     fetchGuestsPerAdmin(wedding.id),
   ]);
   if (attendees.length === 0) return [];
@@ -220,11 +229,13 @@ async function buildGuests(ctx: SummaryContext): Promise<SummaryPart[]> {
 
   // Answers to the custom questions of the RSVP form
   const questions = columns.filter((column) => /^(transportation_|extra_|family_dropdown_|guest_)/.test(column.key));
+  const questionText = ({ key, header }: (typeof questions)[number]) =>
+    key === 'transportation_answer' && header === 'Transportation' ? t('guest.rsvp.defaultTransportationQuestion') : header;
   const answers = attendees.flatMap((guest) => {
     const given = questions.flatMap((question) => {
       const value = guest[question.key as keyof typeof guest];
       if (value === null || value === undefined || value === '') return [];
-      return `${question.header}: ${question.isBool ? (value ? s('yes') : s('no')) : value}`;
+      return `${questionText(question)}: ${question.isBool ? (value ? s('yes') : s('no')) : value}`;
     });
     return given.length > 0 ? [[guest.familyName, guest.memberName, given.join('\n')]] : [];
   });
@@ -404,10 +415,12 @@ async function buildProviders(ctx: SummaryContext): Promise<SummaryPart[]> {
   const { providers } = wedding;
   if (providers.length === 0) return [];
 
+  const actualGuests = await prisma.familyMember.count({ where: { family: { wedding_id: wedding.id } } });
   const parts: SummaryPart[] = [{
     pdf: await renderWeddingProvidersPdf({
       weddingProviders: providers,
       plannedGuests: wedding.planned_guests ?? 0,
+      actualGuests,
       weddingId: wedding.id,
       locale,
     }),
@@ -533,24 +546,48 @@ async function buildFinances(ctx: SummaryContext): Promise<SummaryPart[]> {
   ])];
 }
 
+/** When the signed copy of a contract cannot be read, a notice precedes its text, which has no signatures. */
+async function contractParts(ctx: SummaryContext, contract: ContractForPdf): Promise<SummaryPart[]> {
+  const { s } = formatters(ctx);
+  const title = `${s('contract')}: ${contract.title}`;
+  if (contract.signed_pdf_url) {
+    try {
+      return [{ title, pdf: await openPdf(await loadStoredFile(contract.signed_pdf_url, MAX_DOCUMENT_BYTES, '/contracts/')) }];
+    } catch (error) {
+      console.warn('[wedding-summary] Signed contract not readable:', error);
+    }
+  }
+  const text = { pdf: await storedOrRendered(contract.pdf_url, () => renderContractPdf(contract, ctx.locale)) };
+  if (contract.status !== 'SIGNED' && !contract.signed_pdf_url) return [{ ...text, title }];
+  return [await noticePart(ctx, title, s('signedContractMissing'), contract.signed_pdf_url ?? undefined), text];
+}
+
 async function buildPlannerDocuments(ctx: SummaryContext): Promise<SummaryPart[]> {
   const { wedding, locale } = ctx;
   const { s } = formatters(ctx);
 
-  // Documents without a contract or quote can only be attributed to the wedding through
-  // its customer, which is safe only while that customer has no other wedding.
+  // Documents not linked to the wedding can only be attributed to it through its customer,
+  // which is safe only while that customer has no other wedding.
   const customerWeddings = wedding.customer_id
     ? await prisma.wedding.count({ where: { customer_id: wedding.customer_id } })
     : 0;
   const onlyCustomer = customerWeddings === 1 ? wedding.customer_id : null;
+  // With a contract of its own, the customer's other contracts are not this wedding's
+  const customerDocuments = onlyCustomer && !wedding.contract_id;
+  const unlinkedContract = { customer_id: onlyCustomer, weddings: { none: {} } };
 
-  const contract = wedding.contract_id
-    ? await prisma.contract.findFirst({
-        where: { id: wedding.contract_id, status: { notIn: ['DRAFT', 'CANCELLED'] } },
-        include: CONTRACT_PDF_INCLUDE,
-      })
-    : null;
-  const [quotes, invoices] = await Promise.all([
+  const [contracts, quotes, invoices] = await Promise.all([
+    wedding.contract_id || customerDocuments
+      ? prisma.contract.findMany({
+          where: {
+            planner_id: wedding.planner_id,
+            status: { notIn: ['DRAFT', 'CANCELLED'] },
+            ...(wedding.contract_id ? { id: wedding.contract_id } : unlinkedContract),
+          },
+          include: CONTRACT_PDF_INCLUDE,
+          orderBy: { created_at: 'asc' },
+        })
+      : [],
     prisma.quote.findMany({
       where: {
         planner_id: wedding.planner_id,
@@ -558,6 +595,7 @@ async function buildPlannerDocuments(ctx: SummaryContext): Promise<SummaryPart[]
         OR: [
           { converted_to_wedding_id: wedding.id },
           { contracts: { some: { weddings: { some: { id: wedding.id } } } } },
+          ...(customerDocuments ? [{ customer_id: onlyCustomer, converted_to_wedding_id: null }] : []),
         ],
       },
       include: QUOTE_PDF_INCLUDE,
@@ -571,6 +609,12 @@ async function buildPlannerDocuments(ctx: SummaryContext): Promise<SummaryPart[]
           { quote: { converted_to_wedding_id: wedding.id } },
           { contract: { weddings: { some: { id: wedding.id } } } },
           ...(onlyCustomer ? [{ customer_id: onlyCustomer, contract_id: null, quote_id: null }] : []),
+          ...(customerDocuments
+            ? [
+                { customer_id: onlyCustomer, contract: unlinkedContract },
+                { customer_id: onlyCustomer, contract_id: null, quote: { converted_to_wedding_id: null } },
+              ]
+            : []),
         ],
       },
       include: INVOICE_PDF_INCLUDE,
@@ -582,16 +626,12 @@ async function buildPlannerDocuments(ctx: SummaryContext): Promise<SummaryPart[]
   for (const quote of quotes) {
     parts.push({ title: s('quote'), pdf: await storedOrRendered(quote.pdf_url, () => renderQuotePdf(quote, locale)) });
   }
-  if (contract) {
-    parts.push({
-      title: `${s('contract')}: ${contract.title}`,
-      pdf: await storedOrRendered(contract.signed_pdf_url ?? contract.pdf_url, () => renderContractPdf(contract, locale)),
-    });
-  }
+  for (const contract of contracts) parts.push(...(await contractParts(ctx, contract)));
   for (const invoice of invoices) {
     parts.push({
       title: `${invoice.type === 'PROFORMA' ? s('proforma') : s('invoice')} ${invoice.invoice_number}`,
-      pdf: await storedOrRendered(invoice.pdf_url, () => renderInvoicePdf(invoice, locale)),
+      // Never the stored PDF: it is not updated when a payment is recorded
+      pdf: await renderInvoicePdf(invoice, locale),
     });
   }
   return parts;

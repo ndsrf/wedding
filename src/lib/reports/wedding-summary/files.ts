@@ -20,7 +20,12 @@ const TRUSTED_HOSTS = [/\.blob\.vercel-storage\.com$/, /^lh\d\.googleusercontent
 export class FileNotAllowedError extends Error {}
 export class FileTooLargeError extends Error {}
 
-export async function loadStoredFile(url: string, maxBytes: number): Promise<Buffer> {
+/** `folder` is where the storage layer keeps this kind of file when it uses the local disk. */
+export async function loadStoredFile(
+  url: string,
+  maxBytes: number,
+  folder: '/uploads/' | '/gallery/' | '/contracts/' = '/uploads/',
+): Promise<Buffer> {
   if (/^https?:\/\//i.test(url)) {
     const { protocol, hostname } = new URL(url);
     if (protocol !== 'https:' || !TRUSTED_HOSTS.some((host) => host.test(hostname))) {
@@ -45,7 +50,7 @@ export async function loadStoredFile(url: string, maxBytes: number): Promise<Buf
   }
 
   const relative = path.posix.normalize(`/${url}`);
-  if (!isUsingFilesystemStorage() || !relative.startsWith('/uploads/')) {
+  if (!isUsingFilesystemStorage() || !relative.startsWith(folder)) {
     throw new FileNotAllowedError('Not an uploaded file');
   }
   const buffer = await readStorageFile(relative);

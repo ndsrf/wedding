@@ -50,6 +50,11 @@ async function resolveImageForPdf(url: string, maxPx = 600): Promise<string | nu
 export interface WeddingProvidersPdfInput {
   weddingProviders: any[];
   plannedGuests: number;
+  /**
+   * Guests on the list. When given, per-person prices are multiplied by the planned guests in
+   * the projected column and by these in the real one, as the profit and loss page does.
+   */
+  actualGuests?: number;
   weddingId?: string;
   locale: 'es' | 'en' | 'fr' | 'it' | 'de';
 }
@@ -57,6 +62,7 @@ export interface WeddingProvidersPdfInput {
 export async function renderWeddingProvidersPdf({
   weddingProviders,
   plannedGuests,
+  actualGuests,
   weddingId,
   locale,
 }: WeddingProvidersPdfInput): Promise<Buffer> {
@@ -94,16 +100,20 @@ export async function renderWeddingProvidersPdf({
 
   const title = titleMessages[locale] || 'Providers';
 
+  // Without the guest list, a per-person price with no planned guests is shown for one person
+  const projectedPeople = actualGuests === undefined ? plannedGuests || 1 : plannedGuests;
+  const realPeople = actualGuests ?? (plannedGuests || 1);
+
   const getProjected = (wp: any): number => {
     const b = wp.budgeted_price ? Number(wp.budgeted_price) : 0;
     if (!b) return 0;
-    return wp.category.price_type === 'PER_PERSON' && plannedGuests ? b * plannedGuests : b;
+    return wp.category.price_type === 'PER_PERSON' ? b * projectedPeople : b;
   };
 
   const getRealTotal = (wp: any): number => {
     const r = wp.total_price ? Number(wp.total_price) : 0;
     if (!r) return 0;
-    return wp.category.price_type === 'PER_PERSON' && plannedGuests ? r * plannedGuests : r;
+    return wp.category.price_type === 'PER_PERSON' ? r * realPeople : r;
   };
 
   const localeMap: Record<'es' | 'en' | 'fr' | 'it' | 'de', string> = {

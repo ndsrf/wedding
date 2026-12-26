@@ -1467,6 +1467,8 @@
       "index": "Contents",
       "generatedOn": "Generated with Nupci on {date}",
       "sectionFailed": "This section could not be generated.",
+      "documentFailed": "This document could not be included.",
+      "signedContractMissing": "The signed copy of this contract could not be included. The following pages contain its text, without the signatures.",
       "sections": {
         "wedding": "The wedding",
         "guests": "Guests",

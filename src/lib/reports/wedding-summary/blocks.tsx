@@ -26,9 +26,21 @@ const isLinkCell = (cell: unknown): cell is LinkCell => typeof cell === 'object'
 /** Keep words whole, except those (emails, URLs) long enough to overflow a table cell. */
 const breakLongWords = (word: string) => (word.length > 22 ? (word.match(/.{1,11}/g) ?? [word]) : [word]);
 
+const MAX_CELL_LENGTH = 50_000;
+
+/**
+ * Rows are kept on one page unless they could be taller than it: react-pdf draws a row that
+ * cannot be split past the bottom edge. Assumes about 15 characters per line, the narrowest
+ * column of free text in use.
+ */
+const mayNeedSplitting = (row: unknown[]) =>
+  row.some((cell) =>
+    typeof cell === 'string' &&
+    cell.split('\n').reduce((lines, line) => lines + Math.max(1, Math.ceil(line.length / 15)), 0) > 40);
+
 export type Block =
   | { type: 'heading'; text: string }
-  | { type: 'text'; text: string; muted?: boolean }
+  | { type: 'text'; text: string; muted?: boolean; href?: string }
   | { type: 'facts'; items: [label: string, value: string | null | undefined][] }
   | { type: 'stats'; items: [label: string, value: string | number][] }
   | { type: 'table'; columns: TableColumn[]; rows: unknown[][]; boldRows?: number[] }
@@ -84,7 +96,7 @@ const styles = StyleSheet.create({
 function CellView({ cell, style }: { cell: unknown; style: React.ComponentProps<typeof View>['style'] }) {
   return (
     <Text style={style} hyphenationCallback={breakLongWords}>
-      {isLinkCell(cell) ? <Link src={cell.href}>{pdfText(cell.text)}</Link> : pdfText(cell, 1500)}
+      {isLinkCell(cell) ? <Link src={cell.href}>{pdfText(cell.text)}</Link> : pdfText(cell, MAX_CELL_LENGTH)}
     </Text>
   );
 }
@@ -104,7 +116,7 @@ function Table({ columns, rows, boldRows }: Extract<Block, { type: 'table' }>) {
       {rows.map((row, rowIndex) => (
         <View
           key={rowIndex}
-          wrap={false}
+          wrap={mayNeedSplitting(row)}
           style={[
             styles.row,
             rowIndex % 2 === 1 ? styles.rowAlt : {},
@@ -125,7 +137,11 @@ function BlockView({ block }: { block: Block }) {
     case 'heading':
       return <Text style={styles.heading} minPresenceAhead={60}>{pdfText(block.text)}</Text>;
     case 'text':
-      return <Text style={[styles.text, block.muted ? styles.muted : {}]}>{pdfText(block.text, 100_000)}</Text>;
+      return (
+        <Text style={[styles.text, block.muted ? styles.muted : {}]}>
+          {block.href ? <Link src={block.href}>{pdfText(block.text)}</Link> : pdfText(block.text, 100_000)}
+        </Text>
+      );
     case 'facts':
       return (
         <View style={{ marginBottom: 8 }}>

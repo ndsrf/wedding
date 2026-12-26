@@ -1436,6 +1436,8 @@
       "index": "Sommaire",
       "generatedOn": "Généré avec Nupci le {date}",
       "sectionFailed": "Cette section n'a pas pu être générée.",
+      "documentFailed": "Ce document n'a pas pu être inclus.",
+      "signedContractMissing": "La copie signée de ce contrat n'a pas pu être incluse. Les pages suivantes contiennent son texte, sans les signatures.",
       "sections": {
         "wedding": "Le mariage",
         "guests": "Invités",

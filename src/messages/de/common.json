@@ -1436,6 +1436,8 @@
       "index": "Inhalt",
       "generatedOn": "Erstellt mit Nupci am {date}",
       "sectionFailed": "Dieser Abschnitt konnte nicht erstellt werden.",
+      "documentFailed": "Dieses Dokument konnte nicht eingefügt werden.",
+      "signedContractMissing": "Die unterschriebene Fassung dieses Vertrags konnte nicht eingefügt werden. Die folgenden Seiten enthalten den Text ohne Unterschriften.",
       "sections": {
         "wedding": "Die Hochzeit",
         "guests": "Gäste",

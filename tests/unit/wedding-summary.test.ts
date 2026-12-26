@@ -67,6 +67,14 @@ describe('loadStoredFile', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('reads each kind of file only from its own folder', async () => {
+    readFile.mockResolvedValue(Buffer.from('ok'));
+    expect((await loadStoredFile('/gallery/w1/a.jpg', 10, '/gallery/')).toString()).toBe('ok');
+    expect((await loadStoredFile('/contracts/c1/signed/signed-contract.pdf', 10, '/contracts/')).toString()).toBe('ok');
+    await expect(loadStoredFile('/contracts/c1/signed/signed-contract.pdf', 10)).rejects.toBeInstanceOf(FileNotAllowedError);
+    await expect(loadStoredFile('/gallery/../.env', 10, '/gallery/')).rejects.toBeInstanceOf(FileNotAllowedError);
+  });
+
   it('downloads from blob storage and stops at the size limit', async () => {
     jest.spyOn(global, 'fetch').mockImplementation(async () => new Response('0123456789'));
     const url = 'https://store.public.blob.vercel-storage.com/uploads/a.pdf';

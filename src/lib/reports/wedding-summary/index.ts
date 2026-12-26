@@ -7,7 +7,7 @@ import { formatDateByLanguage } from '@/lib/date-formatter';
 import type { Language } from '@/lib/i18n/config';
 import { getTranslations } from '@/lib/i18n/server';
 import { SummaryBuilder } from './builder';
-import { SUMMARY_SECTIONS, SUMMARY_WEDDING_INCLUDE, type SummaryContext, type SummaryPart } from './sections';
+import { noticePart, SUMMARY_SECTIONS, SUMMARY_WEDDING_INCLUDE, type SummaryContext, type SummaryPart } from './sections';
 
 /**
  * Time after which no more files are downloaded. The routes allow 300 s, the most every
@@ -49,7 +49,15 @@ export async function exportWeddingSummaryPdf(
     }
     if (parts.length === 0) continue;
     builder.startSection(title);
-    for (const part of parts) await builder.append(part.pdf, part.title);
+    for (const part of parts) {
+      try {
+        await builder.append(part.pdf, part.title);
+      } catch (error) {
+        console.error(`[wedding-summary] Part "${part.title}" of "${section.id}" failed:`, error);
+        const notice = await noticePart(ctx, part.title ?? title, t('admin.weddingSummary.documentFailed'));
+        await builder.append(notice.pdf, notice.title);
+      }
+    }
     console.log(`[wedding-summary] ${section.id}: ${Date.now() - sectionStartedAt} ms`);
   }
 

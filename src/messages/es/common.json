@@ -1463,6 +1463,8 @@
       "index": "Índice",
       "generatedOn": "Generado con Nupci el {date}",
       "sectionFailed": "No se ha podido generar esta sección.",
+      "documentFailed": "No se ha podido incluir este documento.",
+      "signedContractMissing": "No se ha podido incluir la copia firmada de este contrato. Las páginas siguientes contienen su texto, sin las firmas.",
       "sections": {
         "wedding": "La boda",
         "guests": "Invitados",

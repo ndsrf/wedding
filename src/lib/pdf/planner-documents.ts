@@ -30,7 +30,7 @@ export const CONTRACT_PDF_INCLUDE = {
 
 type InvoiceForPdf = Prisma.InvoiceGetPayload<{ include: typeof INVOICE_PDF_INCLUDE }>;
 type QuoteForPdf = Prisma.QuoteGetPayload<{ include: typeof QUOTE_PDF_INCLUDE }>;
-type ContractForPdf = Prisma.ContractGetPayload<{ include: typeof CONTRACT_PDF_INCLUDE }>;
+export type ContractForPdf = Prisma.ContractGetPayload<{ include: typeof CONTRACT_PDF_INCLUDE }>;
 
 export async function renderInvoicePdf(invoice: InvoiceForPdf, locale: string): Promise<Buffer> {
   const [planner, prevInvoice] = await Promise.all([
