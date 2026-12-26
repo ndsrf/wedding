@@ -168,9 +168,9 @@ export async function fetchAttendeeList(wedding_id: string): Promise<AttendeeDat
   const tableIds = families.flatMap((f) => f.members.map((m) => m.table_id).filter(Boolean));
   const tables = await prisma.table.findMany({
     where: { id: { in: tableIds as string[] } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, number: true },
   });
-  const tableMap = new Map(tables.map((t) => [t.id, t.name]));
+  const tableMap = new Map(tables.map((t) => [t.id, t.name || String(t.number)]));
   const adminMap = new Map(weddingAdmins.map((a) => [a.id, a.name || a.email]));
 
   const attendees: AttendeeData[] = [];

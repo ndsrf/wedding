@@ -15,6 +15,7 @@ import { ItineraryTimeline } from '@/components/shared/ItineraryTimeline';
 import NotificationBell from '@/components/admin/NotificationBell';
 import PrivateHeader from '@/components/PrivateHeader';
 import { NavGroup } from '@/components/shared/NavGroup';
+import { WeddingSummaryButton } from '@/components/shared/WeddingSummaryButton';
 import { getCached, setCached, CACHE_KEYS, CACHE_TTL } from '@/lib/cache/redis';
 import {
   UsersIcon,
@@ -290,6 +291,10 @@ export default async function AdminDashboardPage() {
                 <p className="text-3xl sm:text-5xl font-bold leading-none">{stats.days_until_wedding}</p>
                 <p className="text-rose-100 text-xs sm:text-sm mt-1 sm:mt-1.5 font-medium">{t('admin.dashboard.daysUntilWedding')}</p>
               </div>
+            )}
+            {/* Negative from the day after the wedding */}
+            {stats.days_until_wedding < 0 && (
+              <WeddingSummaryButton endpoint="/api/admin/reports/wedding-summary" />
             )}
           </div>
         </div>

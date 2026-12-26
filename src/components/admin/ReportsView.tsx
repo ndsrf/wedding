@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import { RsvpProgressChart, type RsvpProgressData } from '@/components/admin/RsvpProgressChart';
 import { RsvpStatusChart } from '@/components/admin/RsvpStatusChart';
+import { WeddingSummaryButton } from '@/components/shared/WeddingSummaryButton';
+import { downloadBlob } from '@/lib/download-blob';
 
 type ReportType =
   | 'attendees'
@@ -62,25 +64,6 @@ interface NLResult {
 interface ReportsViewProps {
   /** Optional custom base URL for API endpoints (defaults to /api/admin/reports) */
   apiBasePath?: string;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Helper: trigger a file download from an API response
-// ─────────────────────────────────────────────────────────────────────────────
-async function downloadBlob(response: Response, fallbackName: string) {
-  const contentDisposition = response.headers.get('Content-Disposition');
-  const match = contentDisposition?.match(/filename="(.+)"/);
-  const filename = match ? match[1] : fallbackName;
-
-  const blob = await response.blob();
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  window.URL.revokeObjectURL(url);
-  document.body.removeChild(a);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -720,7 +703,16 @@ export function ReportsView({ apiBasePath = '/api/admin/reports' }: ReportsViewP
 
   return (
     <div className="space-y-8">
-      {/* Natural Language Query Chat Box — top of page */}
+      {/* Whole wedding in a single PDF */}
+      <div className="bg-white border-2 border-rose-200 rounded-lg shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900">{t('admin.weddingSummary.title')}</h3>
+          <p className="mt-1 text-sm text-gray-600">{t('admin.weddingSummary.description')}</p>
+        </div>
+        <WeddingSummaryButton endpoint={`${apiBasePath}/wedding-summary`} />
+      </div>
+
+      {/* Natural Language Query Chat Box */}
       <div className="bg-white border-2 border-rose-200 rounded-lg shadow-sm overflow-hidden">
         {/* Header */}
         <div className="px-6 py-5 bg-gradient-to-r from-rose-50 to-pink-50 border-b border-rose-200">
